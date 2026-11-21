@@ -1,0 +1,288 @@
+"""Tests for the channel-basin model (pycno.nv). Run: python -m unittest discover tests"""
+
+import math
+import os
+import sys
+import unittest
+
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from pycno.nv import ChannelBasinModel, NVParameters  # noqa: E402
+from pycno.nv.column import Grid, advective_tendency, convective_adjustment, implicit_mixing  # noqa: E402
+from pycno.nv.forcing import Constant, Pulses, Ramp, RedNoise, Sinusoid  # noqa: E402
+from pycno.nv.overturning import (  # noqa: E402
+    ThermalWind,
+    channel_streamfunction,
+    channel_surface_step,
+    isopycnal_slope,
+    visbeck_diffusivity,
+)
+
+SV = 1e6
+
+
+class ColumnNumerics(unittest.TestCase):
+    def setUp(self):
+        self.grid = Grid(4000.0, 40)
+        self.rng = np.random.default_rng(0)
+
+    def _consistent_transports(self):
+        """Random streamfunctions -> W and lateral transports satisfying continuity."""
+        nz = self.grid.nz
+        psi_S = np.r_[0.0, self.rng.normal(0, 5 * SV, nz - 1), 0.0]
+        psi_N = np.r_[0.0, self.rng.normal(0, 5 * SV, nz - 1), 0.0]
+        W = psi_N - psi_S
+        u_S = psi_S[1:] - psi_S[:-1]
+        u_N = -(psi_N[1:] - psi_N[:-1])
+        return W, u_S, u_N
+
+    def test_uniform_buoyancy_stays_uniform(self):
+        W, u_S, u_N = self._consistent_transports()
+        b = np.full(self.grid.nz, 0.01)
+        tend = advective_tendency(b, W, [(u_S, b), (u_N, b)], 1e14 * self.grid.dz)
+        np.testing.assert_allclose(tend, 0.0, atol=1e-25)
+
+    def test_diffusion_conserves_and_restoring_relaxes(self):
+        b = self.rng.random(self.grid.nz)
+        kf = np.full(self.grid.nz + 1, 1e-4)
+        b1 = implicit_mixing(b, 1e9, self.grid.dz, kf)
+        self.assertAlmostEqual(b1.sum(), b.sum(), places=10)
+        b2 = implicit_mixing(b, 1e12, self.grid.dz, 100 * kf, restore_target=2.0, restore_time=1e3)
+        np.testing.assert_allclose(b2, 2.0, rtol=1e-3)
+
+    def test_convective_adjustment(self):
+        b = self.rng.random(self.grid.nz)
+        out = convective_adjustment(b)
+        self.assertAlmostEqual(out.sum(), b.sum(), places=12)
+        self.assertTrue(np.all(np.diff(out) <= 1e-15))  # b non-increasing with depth
+        stable = np.sort(b)[::-1]
+        np.testing.assert_array_equal(convective_adjustment(stable), stable)
+
+
+class Overturning(unittest.TestCase):
+    def setUp(self):
+        self.grid = Grid(4000.0, 80)
+
+    def test_thermal_wind_analytic(self):
+        """Constant db: psi = -(c db / 2f) z (z + H)."""
+        f, c, db = 1.2e-4, 1.0, 0.005
+        tw = ThermalWind(self.grid, f, c)
+        psi = tw(np.full(self.grid.nz, db), np.zeros(self.grid.nz))
+        z = self.grid.z_f
+        exact = -(c * db / (2 * f)) * z * (z + self.grid.H)
+        np.testing.assert_allclose(psi, exact, rtol=1e-8, atol=1e-3)
+        self.assertGreater(psi.max(), 0)  # light basin -> positive AMOC
+
+    def test_channel_signs(self):
+        """Upper cell positive (Ekman wins), abyssal cell negative (eddies win)."""
+        z = self.grid.z_c
+        b = 0.03 * np.exp(z / 800.0)
+        kw = dict(tau=0.1, rho0=1027.0, f=1e-4, K_gm=800.0, width=1e7, length=2e6, b_south=0.0, b_north=0.03)
+        psi = channel_streamfunction(self.grid, b, **kw)
+        self.assertEqual(psi[0], 0.0)
+        self.assertEqual(psi[-1], 0.0)
+        self.assertGreater(psi[1], 0.0)
+        self.assertLess(psi[-2], 0.0)
+        # isopycnals denser than any surface water carry no residual
+        psi_dense = channel_streamfunction(self.grid, b - 0.01, **kw)
+        self.assertTrue(np.all(psi_dense[1:-1][self.grid.centres_to_faces(b - 0.01)[1:-1] < 0] == 0.0))
+        # no wind and no eddies -> no flow
+        self.assertTrue(np.all(channel_streamfunction(self.grid, b, **dict(kw, tau=0.0, K_gm=0.0)) == 0.0))
+
+    def test_visbeck_diffusivity(self):
+        """K = alpha l^2 N |s|, bounded; reduces to a constant-K psi_S when K is uniform."""
+        g = self.grid
+        db = 1e-3  # buoyancy change per cell -> uniform N^2 = db/dz
+        b = 0.05 - db * np.arange(g.nz)
+        slope = np.full(g.nz + 1, 1e-3)
+        K = visbeck_diffusivity(g, b, slope, alpha=0.015, length=1.5e5, K_min=0.0, K_max=1e9)
+        np.testing.assert_allclose(K, 0.015 * 1.5e5**2 * np.sqrt(db / g.dz) * 1e-3)
+        Kb = visbeck_diffusivity(g, b, slope, alpha=0.015, length=1.5e5, K_min=50.0, K_max=100.0)
+        self.assertTrue(np.all(Kb == 100.0))
+        # unstratified -> lower bound
+        self.assertTrue(np.all(visbeck_diffusivity(g, np.zeros(g.nz), slope, alpha=0.015, length=1.5e5,
+                                                   K_min=50.0, K_max=5000.0) == 50.0))
+        # array K equal to the scalar gives the same psi_S
+        z = g.z_c
+        bb = 0.03 * np.exp(z / 800.0)
+        kw = dict(tau=0.1, rho0=1027.0, f=1e-4, width=1e7, length=2e6, b_south=0.0, b_north=0.03)
+        s = isopycnal_slope(g, bb, length=2e6, b_south=0.0, b_north=0.03)
+        np.testing.assert_allclose(channel_streamfunction(g, bb, K_gm=np.full(g.nz + 1, 800.0), slope=s, **kw),
+                                   channel_streamfunction(g, bb, K_gm=800.0, **kw))
+
+    def test_channel_surface_step(self):
+        """Implicit upwind step: fast restoring -> target; steady state balances advection and flux."""
+        n, L = 40, 2e6
+        dy = L / n
+        y = (np.arange(n) + 0.5) * dy
+        target = 0.03 * y / L
+        kw = dict(dy=dy, b_south=0.0, b_north=0.03, width=1e7, mixed_layer_depth=50.0)
+        transport = np.full(n, 5e6)  # northward everywhere
+        b = channel_surface_step(np.zeros(n), transport, target, dt=1e9, restore_time=1.0, **kw)
+        np.testing.assert_allclose(b, target, atol=1e-9)
+        # iterate to a steady state with slow restoring: v db/dy = (b* - b)/tau_s
+        b = target.copy()
+        for _ in range(400):
+            b = channel_surface_step(b, transport, target, dt=3e6, restore_time=1e7, **kw)
+        v = 5e6 / (1e7 * 50.0)
+        resid = -v * np.diff(np.concatenate([[0.0], b])) / dy + (target - b) / 1e7
+        self.assertLess(np.abs(resid).max(), 1e-12)
+        self.assertTrue(np.all(b <= target + 1e-12))  # northward flow brings denser water: b_s < b*
+
+
+class TransitionCounting(unittest.TestCase):
+    def test_two_thresholds_ignore_short_dips(self):
+        from pycno.nv.plotting import count_transitions
+
+        series = np.array([15, 12, 4, 12, 15, 1, 0, 2, 5, 0, 10, 14, 2])  # Sv
+        self.assertEqual(count_transitions(series), (2, 1))
+
+
+class Forcing(unittest.TestCase):
+    def test_building_blocks(self):
+        f = Constant(1.0) + Sinusoid(0.5, period=100.0) + Pulses([(10, 20)], 2.0)
+        self.assertAlmostEqual(f(0.0), 1.0)
+        self.assertAlmostEqual(f(25.0), 1.5)
+        self.assertAlmostEqual(f(15.0), 1.0 + 0.5 * math.sin(2 * math.pi * 0.15) + 2.0)
+        r = Ramp(0, 10, 0.0, 1.0)
+        self.assertEqual([r(-1), r(5), r(20)], [0.0, 0.5, 1.0])
+        n = RedNoise(std=1.0, tau=10.0, seed=3, length_years=20000)
+        self.assertAlmostEqual(np.std(n.series), 1.0, delta=0.15)
+        self.assertEqual(n(3.2), RedNoise(std=1.0, tau=10.0, seed=3, length_years=20000)(3.7))
+
+
+class CoupledModel(unittest.TestCase):
+    def test_buoyancy_conserved_without_surface_forcing(self):
+        """No channel, no restoring, no flux: basin + north buoyancy content is conserved."""
+        p = NVParameters(nz=40, tau=0.0, K_gm=0.0, tau_restore_basin=math.inf, tau_restore_north=math.inf,
+                         north_exchange=5 * SV)
+        m = ChannelBasinModel(p)
+        total = lambda: p.basin_area * m.b_basin.sum() + p.north_area * m.b_north.sum()  # noqa: E731
+        t0 = total()
+        m.run(200)
+        self.assertAlmostEqual(total() / t0, 1.0, places=10)
+
+    def test_separate_column_diffusivities(self):
+        """kappa_basin and kappa_north act on their own column; buoyancy stays conserved."""
+        p = NVParameters(nz=40, tau=0.0, K_gm=0.0, tau_restore_basin=math.inf, tau_restore_north=math.inf,
+                         kappa_basin=1e-4, kappa_north=1e-5)
+        m = ChannelBasinModel(p)
+        np.testing.assert_allclose(m.kappa_f["basin"], 1e-4)
+        np.testing.assert_allclose(m.kappa_f["north"], 1e-5)
+        total = lambda: p.basin_area * m.b_basin.sum() + p.north_area * m.b_north.sum()  # noqa: E731
+        t0 = total()
+        m.run(200)
+        self.assertAlmostEqual(total() / t0, 1.0, places=10)
+
+    def test_visbeck_closure_runs(self):
+        """The Visbeck option gives a stable two-cell circulation."""
+        res = ChannelBasinModel(NVParameters(nz=40, eddy_closure="visbeck")).run(800)
+        self.assertTrue(5 * SV < res.amoc[-1] < 30 * SV)
+        self.assertGreater(res.so_upper_cell[-1], 1 * SV)
+        self.assertTrue(np.all(np.isfinite(res.psi_S)))
+
+    def test_flux_channel_surface(self):
+        """channel_surface='flux': fast coupling reproduces the prescribed case; results store b_s."""
+        base = ChannelBasinModel(NVParameters(nz=40)).run(300)
+        fast = ChannelBasinModel(NVParameters(nz=40, channel_surface="flux", channel_restore_time=3600.0)).run(300)
+        self.assertLess(abs(fast.amoc[-1] - base.amoc[-1]), 0.02 * SV)
+        slow = ChannelBasinModel(NVParameters(nz=40, channel_surface="flux", channel_restore_time=720 * 86400.0))
+        res = slow.run(300)
+        self.assertEqual(res.b_channel.shape, (len(res.time), 40))
+        self.assertTrue(np.all(np.isfinite(res.psi_S)))
+        self.assertLess(res.so_upper_cell[-1], base.so_upper_cell[-1] + 1 * SV)
+
+    def test_default_spinup(self):
+        """Default configuration: three-cell circulation with plausible magnitudes."""
+        res = ChannelBasinModel(NVParameters(nz=40)).run(1500)
+        self.assertTrue(10 * SV < res.amoc[-1] < 25 * SV)
+        self.assertTrue(2 * SV < res.so_upper_cell[-1] < 15 * SV)
+        self.assertTrue(1 * SV < res.aabw[-1] < 15 * SV)
+        self.assertLess(abs(res.amoc[-1] - res.amoc[-50]), 0.05 * SV)  # near steady
+        self.assertTrue(np.all(np.diff(res.b_basin[-1]) <= 1e-15))  # statically stable
+
+    def test_northern_freshening_weakens_amoc(self):
+        m = ChannelBasinModel(NVParameters(nz=40))
+        base = m.run(1000).amoc[-1]
+        m.p = m.p.copy(north_buoyancy_flux=1e-8)
+        self.assertLess(m.run(300).amoc[-1], base)
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class TSMode(unittest.TestCase):
+    """T/S mode: consistency with buoyancy mode, mixed BCs and hosing."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.model = ChannelBasinModel(NVParameters(tracers="ts", nz=40))
+        cls.spinup = cls.model.run(1500)
+
+    def test_buoyancy_from_ts_used(self):
+        from pycno.nv import buoyancy_from_ts
+
+        m = self.model
+        np.testing.assert_allclose(m.b_basin, buoyancy_from_ts(m.state["basin"]["T"], m.state["basin"]["S"]))
+        self.assertTrue(self.spinup.has_ts)
+        self.assertTrue(10 * SV < self.spinup.amoc[-1] < 25 * SV)
+
+    def test_convective_adjustment_mixes_T_and_S_together(self):
+        rng = np.random.default_rng(1)
+        T, S = rng.random(20) * 10, 34 + rng.random(20)
+        from pycno.nv import buoyancy_from_ts
+
+        b, T2, S2 = convective_adjustment(buoyancy_from_ts(T, S), T, S)
+        np.testing.assert_allclose(b, buoyancy_from_ts(T2, S2), atol=1e-15)
+        self.assertAlmostEqual(T2.sum(), T.sum(), places=10)
+        self.assertAlmostEqual(S2.sum(), S.sum(), places=10)
+
+    def test_mixed_boundary_conditions_keep_steady_state(self):
+        import copy
+
+        m = copy.deepcopy(self.model)
+        m.switch_to_mixed_boundary_conditions()
+        self.assertTrue(math.isinf(m.p.tau_restore_S_north))
+        r = m.run(500)
+        self.assertLess(abs(r.amoc[-1] - self.spinup.amoc[-1]), 0.2 * SV)
+
+    def test_hosing_weakens_amoc_and_salinity_drops(self):
+        import copy
+
+        m = copy.deepcopy(self.model)
+        m.switch_to_mixed_boundary_conditions()
+        S0 = m.state["north"]["S"][0]
+        m.p = m.p.copy(freshwater_flux_north=0.2 * SV)
+        r = m.run(300)
+        self.assertLess(r.amoc[-1], 0.5 * self.spinup.amoc[-1])
+        self.assertLess(r.S_north[-1, 0], S0)
+
+    def test_compensated_hosing_conserves_salt(self):
+        """With compensation and no restoring/channel, hosing does not change total salt."""
+        import copy
+
+        m = copy.deepcopy(self.model)
+        m.switch_to_mixed_boundary_conditions()
+        p = m.p
+        m.p = p.copy(tau=0.0, K_gm=0.0, salt_flux_basin=0.0, salt_flux_north=0.0,
+                     freshwater_flux_north=0.3 * SV, compensate_hosing=True)
+        salt = lambda: p.basin_area * m.state["basin"]["S"].sum() + p.north_area * m.state["north"]["S"].sum()  # noqa: E731
+        s0 = salt()
+        m.run(100)
+        self.assertAlmostEqual(salt() / s0, 1.0, places=10)
+
+    def test_save_and_load(self):
+        import tempfile
+
+        from pycno.nv import NVResults
+
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.npz")
+            self.spinup.save(path)
+            r = NVResults.load(path)
+        np.testing.assert_array_equal(r.psi_N, self.spinup.psi_N)
+        np.testing.assert_array_equal(r.S_north, self.spinup.S_north)
+        np.testing.assert_array_equal(r.tau, self.spinup.tau)

@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import matlab_reference as ref  # noqa: E402
 
 from pycno import SV, BoxModel, ehlert_levermann_2014, no_hosing, southern_sinking_aabw  # noqa: E402
-from pycno.model import box_volumes  # noqa: E402
+from pycno.box.model import box_volumes  # noqa: E402
 
 RTOL = 1e-10
 

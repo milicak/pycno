@@ -1,0 +1,855 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.3cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,decorations.pathmorphing,decorations.markings,calc,positioning,shapes.geometric}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+\graphicspath{{../../figures/}}
+
+\definecolor{nadw}{RGB}{200,40,40}
+\definecolor{aabw}{RGB}{30,90,190}
+\definecolor{iso}{RGB}{120,120,120}
+\definecolor{fw}{RGB}{0,170,200}
+
+\newcommand{\Sv}{\,\mathrm{Sv}}
+\newcommand{\psiN}{\psi_N}
+\newcommand{\psiS}{\psi_S}
+
+\title{\textbf{pycno}: an idealized channel--basin model of the overturning\\
+circulation for Dansgaard--Oeschger-type variability\\[4pt]
+\large Model description, equations, spin-up and parameter sensitivity}
+\author{}
+\date{21 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This note describes the two models in the \texttt{pycno} package.
+\texttt{pycno.box} is a direct port of the original MATLAB Gnanadesikan-type box
+model (Ehlert \& Levermann 2014). \texttt{pycno.nv} is a new, vertically resolved
+channel--basin model in the spirit of Nikurashin \& Vallis (2011, 2012): a
+horizontally uniform basin column is connected to a diagnostic Southern Ocean
+channel in the south and a convective northern column in the north. The note gives
+the model domain, equations and numerics, the spin-up and control run of the
+temperature--salinity configuration, and its sensitivity to the diapycnal diffusivity
+and the Southern Ocean wind stress. Forcing experiments will be added later.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=====================================================================
+\section{Overview}
+%=====================================================================
+
+The repository contains two models:
+
+\begin{description}
+\item[\texttt{pycno.box}] The four-box (upper, north, south, deep) pycnocline model of
+  Gnanadesikan (1999) as used by Ehlert \& Levermann (2014), with an optional fifth
+  AABW layer. It reproduces the original MATLAB scripts to a relative error of
+  $10^{-10}$. Section~\ref{sec:box} summarizes it.
+\item[\texttt{pycno.nv}] A channel--basin model (``option A''). The pycnocline depth
+  of the box model is replaced by continuous profiles $b(z)$, $T(z)$, $S(z)$ in a
+  basin column and a northern column. The overturning at the two edges of the basin
+  is diagnosed from the stratification: Ekman minus eddy transport in the Southern
+  Ocean channel, and thermal wind in the north. Sections~\ref{sec:domain}--\ref{sec:numerics}
+  describe it.
+\end{description}
+
+The figures discussed in Sections~\ref{sec:figures} and \ref{sec:sensitivity} are in
+the \texttt{figures/} folder of the repository.
+
+%=====================================================================
+\section{Domain and set-up of the channel--basin model}
+\label{sec:domain}
+%=====================================================================
+
+Figure~\ref{fig:schematic} shows the model. The domain is an idealized single basin
+of depth $H = 4000$\,m with three parts, from south to north:
+
+\begin{enumerate}
+\item \textbf{Southern Ocean channel} ($0 \le y \le L_c$, width $W_c$). It is a
+  re-entrant channel with westerly wind stress $\tau$ and a prescribed, linear surface
+  buoyancy $b_s(y)$. The channel has \emph{no prognostic variables}: its residual
+  overturning $\psiS(z)$ is diagnosed at every time step from the basin stratification
+  (Nikurashin \& Vallis 2011). Isopycnals that leave the basin at depth $z$ rise
+  through the channel and outcrop at the latitude $y_o$ where $b_s(y_o) = b(z)$.
+\item \textbf{Basin column} (area $A_B$). One horizontally uniform column with
+  prognostic $b(z,t)$ (or $T$, $S$). It is the ocean interior north of the channel:
+  water upwells or downwells through it with vertical transport $W = \psiN - \psiS$,
+  and it is mixed by a diapycnal diffusivity $\kappa_{basin}$.
+\item \textbf{Northern column} (area $A_N$). A second column representing the
+  northern deep-water formation region (the subpolar North Atlantic). Its surface is
+  cold, and freshwater forcing is applied here. Convection keeps it weakly stratified.
+  The overturning $\psiN(z)$ between the basin and the northern column follows from
+  the thermal-wind balance with the basin--north buoyancy difference (Nikurashin \&
+  Vallis 2012; Jansen \& Nadeau 2016).
+\end{enumerate}
+
+The model is thus vertically resolved (80 levels) but has only three ``points'' in
+the meridional direction. The horizontal axis in Fig.~\ref{fig:schematic} is not to
+scale.
+
+Two overturning cells form:
+
+\begin{itemize}
+\item an \textbf{upper (NADW) cell}: light water flows north near the surface, sinks
+  in the northern column, returns south at mid-depth (0.8--2.6\,km), upwells
+  adiabatically along isopycnals in the channel, and is turned into light water at
+  the channel surface;
+\item a \textbf{lower (AABW) cell}: the densest channel surface water ($b_{south}$)
+  sinks at the southern edge, spreads north along the bottom, upwells diapycnally in
+  the basin, and returns south into the channel along deep isopycnals.
+\end{itemize}
+
+%---------------------------------------------------------------------
+\begin{figure}[p]
+\centering
+\resizebox{\textwidth}{!}{\input{schematic}}
+
+\caption{Schematic of the channel--basin model (\texttt{pycno.nv}); the horizontal
+axis is not to scale. Grey: isopycnals, which are flat in the basin, rise through
+the channel to outcrop on the prescribed surface buoyancy $b_s(y)$, and (if lighter
+than the northern water) outcrop at the northern edge. Red: upper (NADW) cell. Blue:
+lower (AABW) cell. In the channel the residual flow $\psi_S$ is the Ekman transport
+minus the eddy (GM) transport along each isopycnal. At the northern edge $\psi_N$
+follows from thermal wind between the basin and the northern column. The prognostic
+variables ($b$, or $T$ and $S$) live only in the two columns. Freshwater forcing $F$
+enters the northern column; with compensation the same amount of salt is added to the
+basin surface. The optional two-way exchange $q(z)$ mixes the northern and basin
+columns level by level without a net overturning.}
+\label{fig:schematic}
+\end{figure}
+%---------------------------------------------------------------------
+
+\paragraph{Default parameters.} Table~\ref{tab:params} lists the defaults
+(\texttt{NVParameters}).
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llll}
+\toprule
+Symbol & Code name & Default & Meaning \\
+\midrule
+$H$, $N_z$ & \texttt{H}, \texttt{nz} & 4000\,m, 80 & depth, number of levels ($\Delta z = 50$\,m)\\
+$A_B$ & \texttt{basin\_area} & $10^{14}$\,m$^2$ & basin area ($10^4\times10^4$\,km)\\
+$A_N$ & \texttt{north\_area} & $10^{13}$\,m$^2$ & northern column area\\
+$\kappa_{basin}$ & \texttt{kappa\_basin} & $3\times10^{-5}$\,m$^2$\,s$^{-1}$ & basin diffusivity\\
+$\kappa_{north}$ & \texttt{kappa\_north} & $3\times10^{-5}$\,m$^2$\,s$^{-1}$ & northern diffusivity\\
+$L_c$, $W_c$ & \texttt{channel\_length/width} & 2000\,km, $10^4$\,km & channel size\\
+$\tau$ & \texttt{tau} & 0.1\,N\,m$^{-2}$ & channel wind stress\\
+$f_c$, $f_N$ & \texttt{f\_channel}, \texttt{f\_north} & $10^{-4}$, $1.2\times10^{-4}$\,s$^{-1}$ & Coriolis parameters\\
+$K_{gm}$ & \texttt{K\_gm} & 800\,m$^2$\,s$^{-1}$ & eddy (GM) diffusivity\\
+$c_{tw}$ & \texttt{c\_thermal\_wind} & 1 & thermal-wind coefficient\\
+$\tau_r$ & \texttt{tau\_restore\_*} & 30 days & surface restoring time\\
+$T^*_B$, $S^*_B$ & \texttt{T/S\_basin\_surface} & 18\,$^\circ$C, 35.5 & basin surface targets\\
+$T^*_N$, $S^*_N$ & \texttt{T/S\_north\_surface} & 2\,$^\circ$C, 35.0 & northern surface targets\\
+$T_s$, $S_s$ & \texttt{T/S\_channel\_south} & 0\,$^\circ$C, 34.7 & new AABW properties\\
+$\alpha_T$, $\beta_S$ & & $2\times10^{-4}$\,K$^{-1}$, $7.6\times10^{-4}$ & expansion/contraction coefficients\\
+$\Delta t$ & \texttt{dt} & 30 days & time step\\
+\bottomrule
+\end{tabular}
+\caption{Default parameters of the channel--basin model. Buoyancy-mode equivalents:
+$b^*_B = 0.03$\,m\,s$^{-2}$ ($\approx 15\,^\circ$C above AABW), $b^*_N = 0.002$\,m\,s$^{-2}$.}
+\label{tab:params}
+\end{table}
+
+%=====================================================================
+\section{Model equations}
+\label{sec:equations}
+%=====================================================================
+
+\subsection{Buoyancy and equation of state}
+
+Buoyancy is $b = -g(\rho-\rho_{ref})/\rho_0$. In buoyancy mode $b$ is the only
+tracer. In T/S mode (\texttt{tracers="ts"}) both columns carry $T$ and $S$, and $b$
+follows from a linear equation of state,
+\begin{equation}
+b = g\,[\alpha_T\,T - \beta_S\,(S - S_0)], \qquad S_0 = 35 .
+\label{eq:eos}
+\end{equation}
+In buoyancy mode the reference $b = 0$ is the densest channel surface water (new
+AABW, $b_{south} = 0$). In T/S mode $b = 0$ corresponds to $T = 0\,^\circ$C,
+$S = 35$, so new AABW ($T_s = 0\,^\circ$C, $S_s = 34.7$) has
+$b_{south} \approx 1.1\,^\circ$C equivalent. Buoyancy is plotted as a ``temperature
+equivalent'' $b/(g\alpha_T)$, i.e.\ $1\,^\circ\mathrm{C} \approx 2\times10^{-3}$\,m\,s$^{-2}$.
+
+\subsection{Sign convention}
+
+Both streamfunctions are the \emph{northward volume transport above depth $z$},
+\begin{equation}
+\psi(z) = \int_z^0 v\,\mathrm{d}z', \qquad \psi(0) = \psi(-H) = 0 ,
+\end{equation}
+so the northward transport per unit depth is $v = -\partial_z\psi$. Positive $\psi$
+is a clockwise cell in a latitude--depth plane (northward at the top). The AMOC index
+is $\max_z \psiN$; the Southern Ocean upper cell is $\max_z \psiS$; the AABW cell is
+$-\min_z \psiS$.
+
+\subsection{Southern Ocean channel (Nikurashin \& Vallis 2011)}
+
+In the channel the residual (Eulerian-mean plus eddy-induced) transport along an
+isopycnal is the northward Ekman transport minus the southward eddy transport, with
+the eddy transport parameterized as GM:
+\begin{equation}
+\psiS(z) = W_c\left[\frac{\tau}{\rho_0 |f_c|} - K_{gm}\, s(z)\right] .
+\label{eq:psiS}
+\end{equation}
+The isopycnal slope $s$ is estimated from the depth $|z|$ of the isopycnal at the
+northern end of the channel (i.e.\ in the basin) and from its outcrop position $y_o$
+at the surface:
+\begin{equation}
+s(z) = \frac{|z|}{L_c - y_o}, \qquad
+b_s(y_o) = b_B(z), \qquad
+b_s(y) = b_{south} + (b_{north} - b_{south})\,\frac{y}{L_c} .
+\label{eq:slope}
+\end{equation}
+Details:
+\begin{itemize}
+\item The distance $L_c - y_o$ is limited from below by $0.05\,L_c$, so the slope
+  stays finite for isopycnals that outcrop near the northern end of the channel.
+\item Water denser than $b_{south}$ does not outcrop in the channel and carries no
+  residual flow: $\psiS = 0$ there. The level where $\psiS$ drops to zero is where new
+  AABW enters the basin.
+\item Near the surface, Ekman wins ($\psiS > 0$, upper cell). At depth the slopes are
+  steep, eddies win ($\psiS < 0$), and AABW flows north.
+\item The channel has no memory: $\psiS$ responds instantly to the basin
+  stratification.
+\item In T/S mode $b_{south}$ is computed from $T_s$, $S_s$, and $b_{north}$ follows
+  the top basin cell unless prescribed.
+\end{itemize}
+
+\paragraph{Eddy diffusivity.} By default the eddy diffusivity is constant,
+$K_{gm} = 800$\,m$^2$\,s$^{-1}$. With the option \texttt{eddy\_closure="visbeck"} it
+follows Visbeck et al.\ (1997):
+\begin{equation}
+K = \alpha\, l^2 \,\big\langle N |s| \big\rangle, \qquad N^2 = \partial_z b_B ,
+\label{eq:visbeck}
+\end{equation}
+where $N|s| = f/\sqrt{Ri}$ is the Eady growth rate and $\langle\cdot\rangle$ is the
+average over the upper 2000\,m, so that $K$ is uniform in depth but changes with the
+state. Steeper isopycnals then give stronger eddies, and the eddy transport $Ks$ grows
+faster than $s$. With $\alpha = 0.015$ the length $l = 182.9$\,km is calibrated so that
+the default equilibrium has $K = 800$\,m$^2$\,s$^{-1}$; the default state is then the
+same with both closures.
+
+\paragraph{Channel surface buoyancy.} By default $b_s(y)$ is the prescribed linear
+profile of Eq.~\eqref{eq:slope}. With the option \texttt{channel\_surface="flux"} it is
+prognostic: a surface mixed layer of depth $h_m$ is advected by the residual flow across
+the outcrops and exchanges buoyancy with the atmosphere,
+\begin{equation}
+\frac{\partial b_s}{\partial t} = -\frac{\psi_{res}(y)}{W_c\,h_m}\,\frac{\partial b_s}{\partial y}
+ + \frac{b^*(y) - b_s}{\tau_s},
+\label{eq:flux}
+\end{equation}
+where $\psi_{res}(y)$ is the residual transport (Eq.~\ref{eq:psiS}) of the isopycnal that
+outcrops at $y$, and $b^*(y)$ is the linear profile used in the prescribed case. The
+relaxation term is the surface buoyancy flux $B = h_m(b^* - b_s)/\tau_s$; in a steady
+state $\psi_{res}\,\partial_y b_s = W_c B$, the residual-mean surface condition of
+Marshall \& Radko (2003) used by Nikurashin \& Vallis (2011). The outcrops can now move,
+so the isopycnal slopes respond to the circulation. Defaults: $h_m = 50$\,m,
+$\tau_s = 120$\,days (piston velocity $h_m/\tau_s \approx 5\times10^{-6}$\,m\,s$^{-1}$,
+about 20\,W\,m$^{-2}$\,K$^{-1}$ for heat), 40 grid cells across the channel, implicit
+upwind time stepping. $b_s(0) = b_{south}$ is fixed; for $\tau_s \to 0$ the prescribed
+case is recovered exactly.
+
+\subsection{Northern sinking: thermal wind (Nikurashin \& Vallis 2012)}
+
+The zonal pressure gradient that supports the northward flow is related to the
+basin--north buoyancy difference. Thermal wind gives
+\begin{equation}
+\frac{\partial^2 \psiN}{\partial z^2} = -\frac{c_{tw}}{f_N}\,\big[b_B(z) - b_N(z)\big],
+\qquad \psiN(0) = \psiN(-H) = 0 .
+\label{eq:tw}
+\end{equation}
+A light basin next to a dense northern column drives a positive (NADW) overturning.
+Where the northern column is lighter than the basin, the curvature changes sign; a
+fresh, light northern surface layer therefore gives a reversed ($\psiN<0$)
+near-surface cell. The second-order operator is discretized at the interior faces and
+its inverse is precomputed.
+
+\subsection{Column equations}
+
+For any tracer $c \in \{b\}$ or $\{T, S\}$, in a column of area $A$:
+\begin{equation}
+A\,\frac{\partial c}{\partial t} + \frac{\partial (W c)}{\partial z}
+= \sum_{\text{lateral}} \big[v_{in}\, c_{in} - v_{out}\, c\big]
+ + q(z)\,(c_{other} - c)
+ + A\,\frac{\partial}{\partial z}\!\left(\kappa \frac{\partial c}{\partial z}\right)
+ + A\,\mathcal{F}_c\,\delta_{\text{top}} ,
+\label{eq:column}
+\end{equation}
+where $v_{in}$, $v_{out} \ge 0$ are the lateral inflow and outflow per unit depth and
+$\mathcal{F}_c\,\delta_{\text{top}}$ are the surface fluxes into the top cell.
+
+\paragraph{Basin.} Continuity gives the upward transport
+\begin{equation}
+W_B = \psiN - \psiS .
+\end{equation}
+The lateral inflow per unit depth is $v_S = -\partial_z \psiS$ from the channel and
+$-v_N = \partial_z \psiN$ from the north (each counts as inflow where positive and
+outflow where negative). The inflow properties are:
+\begin{itemize}
+\item from the north: $c_N(z)$;
+\item from the channel: the basin's own value $c_B(z)$, since water returns along
+  isopycnals (in buoyancy mode limited to $[b_{south}, b_{north}]$);
+\item at the AABW entry level: new AABW, $c = b_{south}$ (or $T_s$, $S_s$).
+\end{itemize}
+
+\paragraph{North.} $W_N = -\psiN$ (sinking). Basin water flows in where
+$\partial_z\psiN > 0$ (in the upper ocean) and leaves at depth.
+
+\paragraph{Diffusivity.} Each column has its own diffusivity,
+$\kappa(z) = \kappa_{col} + \kappa_{bot}\, e^{-(z+H)/h_{bot}}$ with
+$\kappa_{col} = \kappa_{basin}$ or $\kappa_{north}$ (both $3\times10^{-5}$\,m$^2$\,s$^{-1}$ by
+default); by default $\kappa_{bot} = 0$. The channel has no tracers and therefore no
+diffusivity: its overturning is set by wind and eddies alone.
+
+\paragraph{Surface boundary conditions.}
+\begin{itemize}
+\item \emph{Restoring}: $\mathcal{F}_c = (c^* - c_{top})\,\Delta z/\tau_r$ for $b$,
+  $T$, and (during spin-up) $S$.
+\item \emph{Mixed boundary conditions} (T/S mode). After spin-up the salinity
+  restoring is replaced by the salt flux it supplied at that moment, $\overline{\mathcal{F}}_S$,
+  which is then held fixed:
+  \begin{equation}
+  \mathcal{F}_S^{basin} = \overline{\mathcal{F}}_S^{basin} + \frac{S_0\,F}{A_B}\ (\text{compensation}),
+  \qquad
+  \mathcal{F}_S^{north} = \overline{\mathcal{F}}_S^{north} - \frac{S_0\,F}{A_N} ,
+  \label{eq:hosing}
+  \end{equation}
+  where $F$ (m$^3$\,s$^{-1}$) is the freshwater flux into the north, applied as a
+  virtual salt flux. Temperature stays restored. With compensation
+  (\texttt{compensate\_hosing=True}, the default) the hosing only moves salt and total
+  salt is conserved.
+\item \emph{Buoyancy mode}: the north can get a buoyancy flux $B_N$
+  (m$^2$\,s$^{-3}$), but its top cell is still restored, so a freshwater flux is
+  strongly damped; use T/S mode for freshwater forcing.
+\end{itemize}
+
+\paragraph{Basin--north exchange.} The optional term $q(z)\,(c_{other}-c)$ is a
+two-way exchange of equal volumes at each level between the basin and the northern
+column. It represents gyre and eddy exchange, which a zonally averaged thermal-wind
+closure leaves out. It has no net volume flux and does not appear in $\psiN$. Its
+profile is
+\begin{equation}
+q(z) = Q\,\frac{e^{z/d}}{\sum_k e^{z_k/d}}
+\quad\text{(surface-intensified)}, \qquad\text{or}\quad q = Q/N_z\ \text{(uniform)} .
+\end{equation}
+
+\paragraph{Convection.} After each step, statically unstable parts of each column
+($\partial_z b < 0$) are mixed until the column is stable. In T/S mode the unstable
+regions are found from $b$, and $T$ and $S$ are mixed over the same blocks.
+
+\subsection{Forcing}
+
+Every forcing parameter ($T^*$, $S^*$, $b^*$, $\tau$, $B_N$, $F$, \ldots) can be a
+number or a function of time. \texttt{pycno.nv.forcing} provides building blocks that
+can be added and multiplied:
+\begin{itemize}
+\item \texttt{Constant};
+\item \texttt{Sinusoid}(amplitude, period, phase);
+\item \texttt{Pulses}(windows, amplitude);
+\item \texttt{Ramp}($t_0$, $t_1$, start, end);
+\item \texttt{RedNoise}: an AR(1) process with standard deviation $\sigma$ and
+  memory $\tau_n$, $\;F_{n+1} = a F_n + \sigma\sqrt{1-a^2}\,\xi_n$ with $a = e^{-\Delta t/\tau_n}$.
+\end{itemize}
+
+%=====================================================================
+\section{Numerics}
+\label{sec:numerics}
+%=====================================================================
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{\input{numerics}}
+\caption{Left: the sequence of operations in one time step
+(\texttt{ChannelBasinModel.step}). Right: finite-volume grid; tracers sit at cell
+centres; $\psi$, $W$ and $\kappa$ at faces; the lateral inflow into cell $k$ is the
+difference of $\psi$ across the cell.}
+\label{fig:numerics}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Grid.} $N_z = 80$ cells of $\Delta z = 50$\,m. Tracers at centres;
+  $\psi$, $W$, $\kappa$ at faces.
+\item \textbf{Advection} is explicit, first-order upwind, in flux form. Lateral
+  inflow carries the upstream value and outflow carries the cell's own value. The
+  scheme conserves volume and tracer exactly. A warning is printed if the advective
+  CFL number exceeds 1.
+\item \textbf{Diffusion and restoring} are implicit (backward Euler, no-flux at the
+  top and bottom faces), solved with a banded solver. This allows $\Delta t = 30$
+  days even with a 30-day restoring time.
+\item \textbf{Restoring flux.} The salt flux delivered by restoring is recorded
+  right after step 4. Diagnosing it after convection gave a control drift of
+  $\sim$2.5\,Sv per 1000 years; with the present order the drift is
+  $<0.02$\,Sv per 1000 years.
+\item \textbf{Convective adjustment} uses the pool-adjacent-violators algorithm.
+  Adjacent cells are merged into blocks until the block means of $b$ are monotonic
+  with depth. This is the unique conservative adjustment that leaves the column
+  stable, and it needs no iterations.
+\item \textbf{Conservation.} Without the channel and surface forcing,
+  $A_B\sum_k c_{B,k} + A_N\sum_k c_{N,k}$ is conserved to round-off. This holds with
+  and without exchange, and is tested. With compensated hosing the salt budget of the
+  two columns is closed.
+\item \textbf{Cost.} About 15\,s per 3000 model years ($\Delta t = 30$\,d, 80
+  levels).
+\end{itemize}
+
+%=====================================================================
+\section{Spin-up and control run}
+\label{sec:figures}
+%=====================================================================
+
+\subsection{Protocol}
+
+The reference run uses T/S mode with the default parameters
+(Table~\ref{tab:params}), no basin--north exchange and no freshwater forcing:
+\begin{enumerate}
+\item \textbf{Spin-up}: 3000 years with surface $T$ and $S$ both restored
+  (30-day time scale). The initial state is an exponential profile with a scale
+  depth of 800\,m.
+\item \textbf{Switch to mixed boundary conditions}
+  (\texttt{switch\_to\_mixed\_boundary\_conditions()}): the salinity restoring is
+  replaced by the salt flux it supplied at the end of the spin-up; $T$ stays
+  restored.
+\item \textbf{Control}: 3000 more years with these fixed salt fluxes.
+\end{enumerate}
+The control run is the starting point, and the reference, for all forcing
+experiments.
+
+\subsection{Diffusivity and surface forcing}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{ts_spinup_control/fig_setup.png}
+\caption{Set-up of the reference run. (a) Diapycnal diffusivity $\kappa(z)$ at the
+faces of the basin column (black) and the northern column (red dashed), both
+$3\times10^{-5}$\,m$^2$\,s$^{-1}$, and, for reference only, the optional
+bottom-intensified form (grey dashed; not used). (b) Surface buoyancy of the three
+regions during the spin-up: the prescribed linear channel profile $b_s(y)$ and the
+restoring targets of the basin and northern columns. (c) Surface heat flux and (d)
+freshwater-equivalent of the surface salt flux supplied by the restoring at the end of the
+spin-up (year 3000), per unit area; positive into the ocean. Made with
+\texttt{examples/nv\_setup\_plots.py}.}
+\label{fig:setup}
+\end{figure}
+
+\paragraph{Diffusivity (Fig.~\ref{fig:setup}a).} The reference run uses a constant
+$\kappa_{basin} = \kappa_{north} = 3\times10^{-5}$\,m$^2$\,s$^{-1}$ at all depths ($\kappa_{bot} = 0$). The
+model also supports a bottom-intensified addition
+$\kappa_{bot}\,e^{-(z+H)/h_{bot}}$; the dashed curve shows it for
+$\kappa_{bot} = 10^{-4}$\,m$^2$\,s$^{-1}$ and $h_{bot} = 500$\,m only as an
+illustration.
+
+\paragraph{Surface forcing during the spin-up (Fig.~\ref{fig:setup}b).}
+\begin{itemize}
+\item \emph{Basin}: $T$ and $S$ of the top cell are restored to
+  $T^*_B = 18\,^\circ$C and $S^*_B = 35.5$ with $\tau_r = 30$ days
+  ($b^*_B \approx 16.1\,^\circ$C equivalent).
+\item \emph{North}: restored to $T^*_N = 2\,^\circ$C and $S^*_N = 35.0$
+  ($b^*_N = 2\,^\circ$C equivalent). The large buoyancy contrast with the basin
+  drives the thermal-wind overturning.
+\item \emph{Channel}: not restored. Its surface buoyancy is a prescribed linear
+  profile from $b_{south}$ (new AABW, $T_s = 0\,^\circ$C, $S_s = 34.7$; $\approx
+  1.1\,^\circ$C equivalent) at $y = 0$ to $b_{north}$ at $y = L_c$. By default
+  $b_{north}$ follows the top basin cell, which at the end of the spin-up is
+  $16.1\,^\circ$C equivalent, i.e.\ almost exactly the basin target.
+\end{itemize}
+
+\paragraph{Surface fluxes at the end of the spin-up (Fig.~\ref{fig:setup}c,d).}
+\begin{itemize}
+\item \emph{Heat}: the northern column loses 68\,W\,m$^{-2}$ (0.68\,PW over
+  $A_N$), which is the heat that the overturning brings north. The basin gains
+  3.2\,W\,m$^{-2}$ (0.32\,PW over $A_B$). The two do not balance: the difference is
+  exchanged with the channel, which acts as a reservoir with prescribed surface
+  properties.
+\item \emph{Freshwater}: the restoring removes salt from the north (equivalent to a
+  freshwater input of 0.45\,m\,yr$^{-1}$, or 0.14\,Sv over $A_N$), because the
+  overturning brings saltier basin water ($S^*_B = 35.5$) towards a fresher target
+  ($S^*_N = 35.0$). The basin gets a small net evaporation ($-0.02$\,m\,yr$^{-1}$,
+  0.07\,Sv over $A_B$).
+\item When the model switches to mixed boundary conditions, these salt fluxes are
+  frozen and applied as fixed fluxes in the control run, while $T$ stays restored.
+\end{itemize}
+
+\subsection{How to read the figure}
+
+Figure~\ref{fig:tscontrol} is made with \texttt{plot\_overview}:
+\begin{itemize}
+\item \textbf{Top}: time series of the AMOC ($\max\psiN$, red), the Southern Ocean
+  upper cell ($\max\psiS$, blue) and the AABW cell ($-\min\psiS$, purple).
+\item \textbf{Bottom left}: buoyancy profiles of the basin (black) and the northern
+  column (red) at the end of the run, as $^\circ$C equivalent above AABW.
+\item \textbf{Bottom centre}: $\psiN(z)$ and $\psiS(z)$ at the same time.
+\item \textbf{Bottom right}: Hovmöller diagram of $\psiN(z,t)$.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{ts_spinup_control/fig_spinup_control.png}
+\caption{T/S mode, default parameters: spin-up with $T$ and $S$ restored (years
+0--3000), then control under mixed boundary conditions (years 3000--6000). Profiles
+are at year 6000.}
+\label{fig:tscontrol}
+\end{figure}
+
+\subsection{Results}
+
+\paragraph{Adjustment.}
+\begin{itemize}
+\item The initial exponential profile is too stratified, so the AMOC starts at about
+  45\,Sv. It drops to 15\,Sv within about 300 years and is steady after
+  $\sim$1000 years.
+\item The final state: AMOC 15.3\,Sv, Southern Ocean upper cell 6.8\,Sv, AABW cell
+  6.2\,Sv.
+\end{itemize}
+
+\paragraph{Stratification (bottom left).}
+\begin{itemize}
+\item \emph{Basin}: a thermocline about 700\,m deep, from 15\,$^\circ$C-equivalent
+  at the surface to $\sim$2\,$^\circ$C at 1.3\,km, and nearly homogeneous abyssal
+  water below 3\,km.
+\item \emph{Northern column}: homogenized by convection down to $\sim$2.2\,km at
+  about 2\,$^\circ$C equivalent.
+\end{itemize}
+
+\paragraph{Overturning (bottom centre).}
+\begin{itemize}
+\item $\psiN$ peaks at 15\,Sv at 600\,m depth and changes sign at $\sim$2.6\,km,
+  where the northern column becomes lighter than the basin. Below, it is weakly
+  negative ($-0.7$\,Sv).
+\item $\psiS$ has an upper cell of $\sim$7\,Sv above 2.2\,km and an AABW cell of
+  6\,Sv at depth. The jump of $\psiS$ to zero at the bottom face is where new AABW
+  enters the bottom cell.
+\item This is the two-cell structure of Nikurashin \& Vallis (2012).
+\end{itemize}
+
+\paragraph{Control under mixed boundary conditions.}
+\begin{itemize}
+\item The time series and the Hovmöller diagram are flat after year 3000:
+  switching to mixed boundary conditions does not change the state.
+\item The drift is below 0.02\,Sv per 1000 years. Any change in a later forcing
+  experiment can therefore be attributed to the forcing.
+\end{itemize}
+
+%=====================================================================
+\section{Sensitivity to diffusivity and Southern Ocean wind stress}
+\label{sec:sensitivity}
+%=====================================================================
+
+\subsection{Experiments}
+
+Each case repeats the protocol of the reference run (3000-year spin-up with $T$ and
+$S$ restored, switch to mixed boundary conditions, 3000-year control) with a single
+parameter changed. The runs are made with \texttt{examples/nv\_sensitivity.py} and
+the figures are in \texttt{figures/sensitivity/}:
+\begin{itemize}
+\item \textbf{Basin diffusivity}: $\kappa_{basin} = 3\times10^{-6}$, $10^{-5}$,
+  $3\times10^{-5}$ (default), $10^{-4}$, $3\times10^{-4}$\,m$^2$\,s$^{-1}$, i.e.\ one
+  order of magnitude either side of the default in half-decade steps. Only the basin
+  column changes; the northern column keeps $\kappa_{north} = 3\times10^{-5}$\,m$^2$\,s$^{-1}$
+  (the channel has no diffusivity).
+\item \textbf{Wind stress}: $\tau = 0.05$, 0.075, 0.1 (default), 0.125,
+  0.15\,N\,m$^{-2}$, i.e.\ $-50\,\%$ to $+50\,\%$ in steps of 25\,\%.
+\end{itemize}
+All cases are in equilibrium at year 6000: the AMOC drift over the last 1000 years is
+below 0.002\,Sv per 1000 years. No CFL warnings occurred. Table~\ref{tab:sens}
+summarizes the final states.
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lrrrrr}
+\toprule
+case & AMOC & SO upper & AABW & AMOC $-$ & NADW cell \\
+     & (Sv) & cell (Sv) & cell (Sv) & upper (Sv) & depth (m) \\
+\midrule
+$\kappa_{basin} = 3\times10^{-6}$ & 9.0 & 7.5 & 6.1 & 1.5 & 2410 \\
+$\kappa_{basin} = 10^{-5}$        & 11.1 & 7.3 & 6.1 & 3.8 & 2460 \\
+$\kappa_{basin} = 3\times10^{-5}$ (default) & 15.3 & 6.9 & 6.2 & 8.4 & 2620 \\
+$\kappa_{basin} = 10^{-4}$        & 24.6 & 5.7 & 7.1 & 18.8 & 3050 \\
+$\kappa_{basin} = 3\times10^{-4}$ & 40.9 & 3.7 & 9.3 & 37.2 & 3880 \\
+\midrule
+$\tau = 0.05$  & 11.4 & 2.4 & 10.9 & 9.0 & 2040 \\
+$\tau = 0.075$ & 13.3 & 4.7 & 8.5 & 8.6 & 2310 \\
+$\tau = 0.1$ (default) & 15.3 & 6.9 & 6.2 & 8.4 & 2620 \\
+$\tau = 0.125$ & 17.4 & 9.0 & 4.1 & 8.3 & 2950 \\
+$\tau = 0.15$  & 19.5 & 11.2 & 2.4 & 8.3 & 3320 \\
+\bottomrule
+\end{tabular}
+\caption{Equilibrium at year 6000. SO upper cell: maximum of $\psiS$ below 200\,m (see
+the note at the end of this section). NADW cell depth: depth where $\psiN$ changes sign
+below its maximum.}
+\label{tab:sens}
+\end{table}
+
+\paragraph{A useful decomposition.} The NADW that sinks in the north must return to
+the surface either adiabatically, through the Southern Ocean upper cell, or
+diapycnally, by upwelling through the basin. The difference
+AMOC minus the upper cell is therefore a measure of the diffusively upwelled part of
+the AMOC. It is shown in the summary figures and explains most of the results below.
+
+\subsection{Basin diffusivity}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{sensitivity/kappa_basin/fig_kappa_basin_overview.png}
+\caption{Sensitivity to $\kappa_{basin}$ ($\kappa_{north} = 3\times10^{-5}$\,m$^2$\,s$^{-1}$
+in all cases). (a) AMOC time series (spin-up, then control from year 3000). (b--e)
+Final profiles of $\psiN$, $\psiS$, buoyancy (solid: basin, dashed: north) and basin
+salinity. The default case has the thicker line.}
+\label{fig:kappa_overview}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{sensitivity/kappa_basin/fig_kappa_basin_summary.png}
+\caption{Sensitivity to $\kappa_{basin}$: equilibrium metrics; open circle: default.}
+\label{fig:kappa_summary}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{The AMOC increases strongly with $\kappa_{basin}$}: from 9.0 to 40.9\,Sv
+  over two orders of magnitude (Figs.~\ref{fig:kappa_overview}, \ref{fig:kappa_summary}).
+  The dependence is not a single power law. The local exponent grows from about 0.17
+  (between $3\times10^{-6}$ and $10^{-5}$) to 0.34 (between $10^{-5}$ and
+  $10^{-4}$) and 0.46 (between $10^{-4}$ and $3\times10^{-4}$).
+\item \textbf{The reason is the change of the return pathway.} The diffusive part,
+  AMOC minus the upper cell, follows $\kappa_{basin}^{0.69}$, close to the classical
+  $\kappa^{2/3}$ scaling of a diffusively controlled overturning. The Southern Ocean
+  upper cell, set by wind and eddies, changes much less: from 7.5 to 5.7\,Sv up to
+  $\kappa_{basin} = 10^{-4}$, and to 3.7\,Sv at $3\times10^{-4}$, where the deeper
+  thermocline steepens the channel isopycnals. At small $\kappa_{basin}$ most of the NADW returns through
+  the channel and the AMOC tends to the wind-driven limit of Nikurashin \& Vallis
+  (2012); at large $\kappa_{basin}$ the basin upwelling dominates.
+\item \textbf{Stratification}: a larger $\kappa_{basin}$ deepens the thermocline
+  (panel d) and makes the abyss lighter and saltier (panels d, e), because more heat
+  and salt are mixed down. The northern column becomes lighter as well (dashed lines),
+  because it is fed by basin water, but less so than the basin at mid-depth, so the
+  thermal-wind shear increases.
+\item \textbf{Depth of the NADW cell}: from 2410\,m to 3880\,m. At
+  $\kappa_{basin} = 3\times10^{-4}$ the NADW cell fills almost the whole water column and
+  the AABW cell (9.3\,Sv) enters the basin below it.
+\item \textbf{Adjustment}: the larger $\kappa_{basin}$, the longer the AMOC takes to
+  reach equilibrium after the initial overshoot ($\sim$1000 years for
+  $3\times10^{-4}$, against $\sim$300 years for the default). All cases are
+  equilibrated well before the switch at year 3000.
+\item \textbf{The northern diffusivity hardly matters.} A first version of these
+  runs changed $\kappa$ in both columns. The results differed from the basin-only
+  runs by less than 1\,Sv (at most 0.9\,Sv in the AMOC, for $3\times10^{-4}$),
+  because the northern column is mixed mainly by convection.
+\end{itemize}
+
+\subsection{Southern Ocean wind stress}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{sensitivity/tau/fig_tau_overview.png}
+\caption{Sensitivity to $\tau$; panels as in Fig.~\ref{fig:kappa_overview}.}
+\label{fig:tau_overview}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{sensitivity/tau/fig_tau_summary.png}
+\caption{Sensitivity to $\tau$: equilibrium metrics; open circle: default.}
+\label{fig:tau_summary}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{The response is almost linear in $\tau$} (Fig.~\ref{fig:tau_summary}).
+  The Ekman transport $W_c\tau/(\rho_0|f|)$ changes by 9.7\,Sv per 0.1\,N\,m$^{-2}$.
+  Per 0.1\,N\,m$^{-2}$:
+  \begin{itemize}
+  \item the Southern Ocean upper cell increases by 8.8\,Sv (90\,\% of the Ekman change);
+  \item the AMOC increases by 8.1\,Sv (83\,\%);
+  \item the AABW cell decreases by 8.6\,Sv.
+  \end{itemize}
+\item \textbf{The diffusive part stays nearly constant}: $\mathrm{AMOC} - \max\psiS$
+  only changes from 9.0 to 8.3\,Sv. A stronger wind adds an adiabatic pathway through
+  the channel, and the extra upwelling there is matched by extra sinking in the north.
+  This is the wind-driven AMOC mechanism of Toggweiler \& Samuels (1995) and
+  Gnanadesikan (1999), as represented by the NV channel closure.
+\item \textbf{Upper and lower cells trade places}: with a stronger wind, the
+  Ekman term in Eq.~\eqref{eq:psiS} wins down to a greater depth, so the zero
+  crossing of $\psiS$ deepens (from about 1\,km at $\tau = 0.05$ to 3.2\,km at
+  $\tau = 0.15$) and the AABW cell shrinks. At $\tau = 0.05$ the AABW cell (10.9\,Sv) is
+  larger than the upper cell (2.4\,Sv).
+\item \textbf{Stratification}: the thermocline deepens and the deep basin becomes
+  saltier and lighter with stronger wind (panels d, e), because NADW fills more of
+  the basin and less AABW enters. The NADW cell deepens from 2040 to 3320\,m.
+\end{itemize}
+
+\subsection{Wind stress with other channel closures}
+
+With constant $K_{gm}$ and a prescribed surface buoyancy, the eddy transport can only
+grow through the isopycnal slope, and the slope can only grow by deepening of the basin
+isopycnals, because the outcrops are fixed. The five $\tau$ cases were therefore
+repeated with
+\begin{itemize}
+\item the Visbeck eddy diffusivity (Eq.~\ref{eq:visbeck}), and
+\item the prognostic channel surface buoyancy (Eq.~\ref{eq:flux}), with the default
+  $\tau_s = 120$\,days and with a weaker air--sea coupling, $\tau_s = 720$\,days.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{sensitivity/tau_comparison/fig_tau_closure_comparison.png}
+\caption{Wind-stress sensitivity for the four channel closures. The dashed line in the
+upper-cell panel is the Ekman transport. Lower right: the slope of the upper cell
+against $\tau$ (linear fit) divided by the Ekman slope $W_c/(\rho_0 f)$; 1 means no
+eddy compensation of the wind change.}
+\label{fig:closures}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{lccc}
+\toprule
+closure & $\Delta$AMOC & $\Delta$upper cell & $\Delta$upper cell / $\Delta$Ekman \\
+\midrule
+constant $K_{gm}$, prescribed surface & 8.1\,Sv & 8.8\,Sv & 0.90 \\
+Visbeck $K$, prescribed surface & 7.8\,Sv & 8.6\,Sv & 0.88 \\
+flux surface, $\tau_s = 120$\,d & 7.6\,Sv & 8.1\,Sv & 0.83 \\
+flux surface, $\tau_s = 720$\,d & 6.0\,Sv & 6.6\,Sv & 0.68 \\
+\bottomrule
+\end{tabular}
+\caption{Change between $\tau = 0.05$ and $0.15$\,N\,m$^{-2}$ (Ekman change: 9.7\,Sv).}
+\label{tab:closures}
+\end{table}
+
+\paragraph{Visbeck eddy diffusivity.}
+\begin{itemize}
+\item \textbf{Almost no change from constant $K_{gm}$} (Fig.~\ref{fig:closures},
+  Table~\ref{tab:closures}). $K$ only varies between 776 and 828\,m$^2$\,s$^{-1}$
+  ($\pm3\,\%$): over the upper 2000\,m the mean slope increases by 14\,\% from
+  $\tau = 0.05$ to 0.15, but the stratification weakens by 7\,\% as the thermocline
+  deepens, so the growth rate $N|s|$ only increases by about 7\,\%.
+\item \textbf{A local Visbeck form fails.} Using the local growth rate at each depth
+  (no vertical average) makes $K$ fall to its lower bound in the weakly stratified
+  abyss. The eddy-driven AABW cell then disappears, NADW fills the basin, and the
+  abyss loses its stratification further. This is why the depth-averaged form of
+  Visbeck et al.\ (1997) is used.
+\end{itemize}
+
+\paragraph{Prognostic channel surface buoyancy.}
+\begin{itemize}
+\item \textbf{The eddy compensation increases}, and more so for a weaker air--sea
+  coupling: the upper cell takes up 83\,\% ($\tau_s = 120$\,d) and 68\,\%
+  ($\tau_s = 720$\,d) of the Ekman change, against 90\,\% with the prescribed surface.
+  The AMOC sensitivity drops from 8.1 to 7.6 and 6.0\,Sv per 0.1\,N\,m$^{-2}$.
+\item \textbf{Mechanism.} A stronger wind carries more cold, dense water northward in
+  the Ekman layer, so the channel surface cools: at $\tau = 0.15$ the mean anomaly
+  $b_s - b^*$ is $-1.1\,^\circ$C equivalent for $\tau_s = 120$\,d and $-3.0\,^\circ$C for
+  720\,d (minimum $-1.6$ and $-5.3\,^\circ$C). Each isopycnal then outcrops further
+  north (the isopycnal at 500\,m depth moves from $y/L_c = 0.39$ to 0.71 for 720\,d), the
+  distance to the basin shrinks and the slope increases. Between $\tau = 0.05$ and 0.15
+  the slope at 500\,m increases by 21\,\% with the prescribed surface, by 40\,\% with
+  $\tau_s = 120$\,d and by 111\,\% with $\tau_s = 720$\,d. The eddy transport grows with
+  it and partly cancels the Ekman change.
+\item \textbf{The basin upwelling decreases with wind} (lower left panel): the AMOC
+  minus the upper cell falls from 9.5 to 8.8\,Sv for $\tau_s = 720$\,d.
+\item \textbf{The default state changes slightly}: at $\tau = 0.1$ the AMOC is 15.1\,Sv
+  ($\tau_s = 120$\,d) and 14.2\,Sv (720\,d), against 15.3\,Sv. The AABW cell hardly
+  depends on the closure, because its isopycnals outcrop near $y = 0$, where
+  $b_s \approx b_{south}$.
+\item \textbf{Strength of the coupling.} The response depends on the piston velocity
+  $h_m/\tau_s$. Strong coupling ($\tau_s \to 0$) recovers the prescribed case; weak
+  coupling lets the surface buoyancy, and hence the slopes, adjust. Realistic values
+  are uncertain (sea ice, mixed-layer depth), so $\tau_s$ is a parameter to explore.
+\end{itemize}
+
+\paragraph{Conclusion.} In this model the eddy compensation is limited mainly by the
+fixed surface buoyancy, not by the form of the eddy diffusivity. Letting the channel
+surface respond to the circulation reduces the AMOC sensitivity to the wind by up to
+25\,\% for the parameters tested.
+
+\paragraph{Note on the top 100\,m of $\psiS$.} In several cases $\psiS$ has a kink or a
+spike in the top one or two levels (Figs.~\ref{fig:kappa_overview}c,
+\ref{fig:tau_overview}c). Basin water lighter than the lightest channel surface water
+outcrops at the northern edge of the channel, where the outcrop distance is capped at
+$0.05\,L_c$. The eddy term is then small and $\psiS$ approaches the Ekman transport. This
+affects only the uppermost levels, but it can produce a spurious maximum of $\psiS$, so
+the upper cell is measured as the maximum below 200\,m. With this measure only one
+value changed with respect to a plain maximum: the upper cell for
+$\kappa_{basin} = 3\times10^{-4}$ (3.7 instead of 5.7\,Sv).
+
+%=====================================================================
+\section{Known limitations}
+\label{sec:open}
+%=====================================================================
+
+\begin{enumerate}
+\item \textbf{Channel without memory.} $\psiS$ adjusts instantly to the basin
+  stratification; the real Southern Ocean adjusts over decades to centuries.
+\item \textbf{Channel surface buoyancy in T/S mode.} $b_{north}$ of the channel
+  follows the top basin cell unless prescribed.
+\item \textbf{Thermal-wind closure.} The basin--north buoyancy difference stands in
+  for the zonal difference; $c_{tw}$ absorbs the uncertainty.
+\item \textbf{Resolution dependence}: AMOC 15.3\,Sv at $N_z = 80$ against 16.6\,Sv
+  at $N_z = 40$.
+\item \textbf{Single basin}: there is no Indo-Pacific.
+\item \textbf{Salt budget.} The channel is a reservoir with prescribed surface
+  properties and is not salt-conserving.
+\end{enumerate}
+
+%=====================================================================
+\section{The box model (\texttt{pycno.box})}
+\label{sec:box}
+%=====================================================================
+
+For completeness, the equations of the ported MATLAB model. Boxes: upper/tropical
+(U, thickness $H_{pyc}$), north (N), south (S), deep (D). Transports:
+\begin{align}
+\phi_N &= \frac{C_N\, g\,\Delta\rho_N\, H_{pyc}^2}{\rho_0\,\beta\,L_{yN}}, &
+\phi_{up} &= \frac{A_U\,\kappa_v}{H_{pyc}}, &
+\phi_{Ek} &= \frac{B\,\tau}{\rho_0 f_0}, &
+\phi_{GM} &= \frac{c_{e}\, B\, g\,\Delta\rho_S\, H_{pyc}^2}{\rho_0\, f_0\, L_S},
+\end{align}
+with $\Delta\rho_N = \rho_N - \rho_U$ and $\Delta\rho_S = \rho_S - \rho_U$ from a
+linear equation of state. The pycnocline depth follows from the volume budget of the
+upper box,
+\begin{equation}
+A_U\,\frac{\mathrm{d}H_{pyc}}{\mathrm{d}t} = \phi_{up} + \phi_{Ek} - \phi_{GM} - \phi_N ,
+\end{equation}
+and each box conserves salt and heat under these transports, with freshwater fluxes
+and hosing as virtual salt fluxes and temperature restoring of the surface boxes.
+The AABW version adds a deep layer of thickness $H_{deep}$, a deep eddy transport
+$\phi_{GM,deep}$ and an abyssal upwelling $\phi_{ITU}$. Details and a list of issues
+found in the original code are in \texttt{docs/model\_description.md}.
+
+%=====================================================================
+\section*{References}
+%=====================================================================
+\small
+\begin{itemize}
+\item[] Ehlert, D., \& Levermann, A. (2014). Mechanism for potential strengthening of
+  Atlantic overturning prior to collapse. \emph{Earth Syst. Dynam.}, 5, 383--397.
+\item[] Gnanadesikan, A. (1999). A simple predictive model for the structure of the
+  oceanic pycnocline. \emph{Science}, 283, 2077--2079.
+\item[] Visbeck, M., Marshall, J., Haine, T., \& Spall, M. (1997). Specification of
+  eddy transfer coefficients in coarse-resolution ocean circulation models.
+  \emph{J. Phys. Oceanogr.}, 27, 381--402.
+\item[] Toggweiler, J. R., \& Samuels, B. (1995). Effect of Drake Passage on the global
+  thermohaline circulation. \emph{Deep-Sea Res. I}, 42, 477--500.
+\item[] Jansen, M. F., \& Nadeau, L.-P. (2016). The effect of Southern Ocean surface
+  buoyancy loss on the deep-ocean circulation and stratification. \emph{J. Phys.
+  Oceanogr.}, 46, 3455--3470.
+\item[] Marshall, J., \& Radko, T. (2003). Residual-mean solutions for the Antarctic
+  Circumpolar Current and its associated overturning circulation. \emph{J. Phys.
+  Oceanogr.}, 33, 2341--2354.
+\item[] Nikurashin, M., \& Vallis, G. (2011). A theory of deep stratification and
+  overturning circulation in the ocean. \emph{J. Phys. Oceanogr.}, 41, 485--502.
+\item[] Nikurashin, M., \& Vallis, G. (2012). A theory of the interhemispheric
+  meridional overturning circulation and associated stratification. \emph{J. Phys.
+  Oceanogr.}, 42, 1652--1667.
+\end{itemize}
+
+\end{document}

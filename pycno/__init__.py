@@ -1,39 +1,32 @@
 """
-pycno - an idealized pycnocline box model of the Atlantic overturning.
+pycno - idealized models of the Atlantic overturning circulation.
 
-Python port of the original MATLAB scripts (see ``matlab_legacy/``), based on
-Gnanadesikan (1999) and Ehlert & Levermann (2014).
+Subpackages
+-----------
+pycno.box
+    Pycnocline box model (Gnanadesikan 1999; Ehlert & Levermann 2014), the
+    Python port of the original MATLAB scripts.
+pycno.nv
+    Channel + basin column model in the spirit of Nikurashin & Vallis (2011,
+    2012): a vertically resolved basin, a Southern Ocean channel with
+    residual-mean (Ekman - eddy) overturning and a northern convective column
+    coupled by thermal wind.
 
-Quick start::
-
-    from pycno import BoxModel, ehlert_levermann_2014, SV
-    res = BoxModel(ehlert_levermann_2014()).run()
-    print(res.phi_N[-1] / SV, "Sv")
-
-Modules
--------
-parameters  model parameters, units and presets
-physics     equation of state, diffusivity closures, transports
-model       state, tendencies, time stepping and output
-forcing     freshwater (hosing) scenarios
-plotting    standard figures
+The box-model names are also available at the top level, for backwards
+compatibility (``from pycno import BoxModel``).
 """
 
-from .forcing import PulseHosing, no_hosing
-from .model import BoxModel, Results, State, run
-from .parameters import DAY, SV, YEAR, Parameters, ehlert_levermann_2014, southern_sinking_aabw
-
-__all__ = [
-    "BoxModel",
-    "Parameters",
-    "PulseHosing",
-    "Results",
-    "State",
-    "SV",
-    "DAY",
-    "YEAR",
-    "ehlert_levermann_2014",
-    "no_hosing",
-    "run",
-    "southern_sinking_aabw",
-]
+from .box import (  # noqa: F401
+    DAY,
+    SV,
+    YEAR,
+    BoxModel,
+    Parameters,
+    PulseHosing,
+    Results,
+    State,
+    ehlert_levermann_2014,
+    no_hosing,
+    run,
+    southern_sinking_aabw,
+)

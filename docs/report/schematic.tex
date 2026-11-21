@@ -1,0 +1,94 @@
+% Schematic of the channel-basin model (pycno.nv). Included by pycno_report.tex.
+\begin{tikzpicture}[x=1.0cm,y=1.25cm,
+    >={Stealth[length=2.6mm]},
+    cell/.style={line width=1.6pt},
+    lab/.style={font=\small},
+    slab/.style={font=\footnotesize}]
+
+% ---- domain outlines -------------------------------------------------
+\fill[blue!4]   (0,0) rectangle (4,6);
+\fill[orange!6] (4,0) rectangle (12,6);
+\fill[cyan!8]   (12,0) rectangle (14.4,6);
+\draw[thick] (0,0) rectangle (14.4,6);
+\draw[dashed,thick,black!60] (4,0) -- (4,6);
+\draw[dashed,thick,black!60] (12,0) -- (12,6);
+
+% ---- isopycnals ------------------------------------------------------
+\foreach \xo/\zb in {3.3/5.35, 2.5/4.65, 1.6/3.75, 0.7/2.55}{
+  \draw[iso,thin] (\xo,6) .. controls ($(\xo,6)!0.5!(4,\zb)+(0.25,-0.35)$) .. (4,\zb) -- (11.3,\zb);
+}
+\draw[iso,thin] (11.3,5.35) .. controls (11.9,5.35) .. (12.05,6);
+\draw[iso,thin] (11.3,4.65) .. controls (12.1,4.65) .. (12.3,6);
+\draw[iso,thin] (11.3,3.75) .. controls (12.4,3.75) .. (12.6,6);
+\draw[iso,thin] (11.3,2.55) -- (14.4,2.55);
+\node[iso,slab,anchor=south west] at (4.1,2.57) {isopycnals $b(z)$};
+
+% ---- NADW cell (red) -------------------------------------------------
+\draw[cell,nadw,->] (2.6,5.85) -- (11.5,5.85);
+\draw[cell,nadw,->] (13.15,5.75) -- (13.15,3.6);
+\draw[cell,nadw]    (13.15,3.6) -- (13.15,3.25);
+\draw[cell,nadw,->] (13.0,3.25) -- (6.5,3.25);
+\draw[cell,nadw]    (6.5,3.25) -- (4.0,3.25);
+\draw[cell,nadw,->] (4.0,3.25) .. controls (3.0,3.4) and (2.5,4.6) .. (2.2,5.75);
+\node[nadw,font=\small\bfseries,fill=orange!6,inner sep=1pt] at (8.0,5.58) {upper (NADW) cell};
+
+% ---- AABW cell (blue) ------------------------------------------------
+\draw[cell,aabw,->] (0.25,5.9) -- (0.25,0.7);
+\draw[cell,aabw,->] (0.3,0.35) -- (6.8,0.35);
+\draw[cell,aabw]    (6.8,0.35) -- (9.2,0.35);
+\draw[cell,aabw,->] (9.3,0.45) .. controls (9.7,1.0) and (9.7,1.6) .. (9.3,2.05);
+\draw[cell,aabw,->] (9.1,2.15) -- (5.0,2.15);
+\draw[cell,aabw]    (5.0,2.15) -- (4.0,2.15);
+\draw[cell,aabw,->] (4.0,2.15) .. controls (2.0,2.3) and (1.2,3.8) .. (0.75,5.75);
+\node[aabw,font=\small\bfseries,fill=orange!6,inner sep=1pt] at (7.0,0.62) {lower (AABW) cell};
+\node[slab,align=center,fill=blue!4,inner sep=1pt] at (1.45,1.05) {new AABW\\$b_{south}$, $T_s$, $S_s$};
+
+% ---- channel surface and processes -----------------------------------
+\draw[|-|,black!60] (0.0,6.2) -- (4.0,6.2);
+\node[slab,anchor=south] at (0.0,6.25) {$b_{south}$};
+\node[slab,anchor=south] at (4.0,6.25) {$b_{north}$};
+\node[slab,anchor=south] at (2.0,6.25) {surface $b_s(y)$};
+\draw[very thick,->,black!70] (0.6,7.05) -- (3.4,7.05);
+\node[lab,anchor=south] at (2.0,7.1) {westerly wind stress $\tau$};
+\node[slab,fill=blue!4,inner sep=1pt] at (3.15,5.38) {Ekman $\frac{\tau}{\rho_0|f|}$};
+\draw[decorate,decoration={snake,amplitude=0.6mm,segment length=2.2mm},->,thick,black!70]
+   (3.75,4.2) -- (3.0,3.8);
+\node[slab,fill=blue!4,inner sep=1pt,align=center] at (3.35,4.65) {eddies\\$-K_{gm}\,s$};
+\node[slab,below] at (0,0) {$y=0$};
+\node[slab,below] at (4,0) {$y=L_c$};
+
+% ---- basin processes -------------------------------------------------
+\foreach \x in {5.4,7.6,10.6}{\draw[->,thick,black!65] (\x,3.7) -- (\x,4.55);}
+\node[slab,fill=orange!6,inner sep=1pt] at (8.85,4.15) {$W=\psi_N-\psi_S$};
+\draw[decorate,decoration={coil,aspect=0.5,segment length=1.6mm,amplitude=1.2mm},black!60,thick]
+  (10.8,0.9) -- (10.8,1.9);
+\node[slab,anchor=west] at (10.95,1.4) {$\partial_z(\kappa\,\partial_z c)$};
+\node[slab,anchor=south] at (9.3,6.05) {surface restoring to $T^*_B$, $S^*_B$ (or $b^*_B$)};
+\draw[->,thick,fw] (5.6,7.05) -- (5.6,6.05);
+\node[slab,fw!70!black,anchor=south] at (5.6,7.1) {$+S_0F/A_B$ (compensation)};
+
+% ---- north processes -------------------------------------------------
+\draw[->,very thick,fw] (13.65,7.05) -- (13.65,6.05);
+\node[lab,fw!70!black,anchor=south] at (13.65,7.1) {hosing $F(t)$};
+\node[slab,anchor=south] at (12.75,6.05) {$T^*_N$};
+\foreach \y in {5.1,4.4}{
+  \draw[->,thick,black!65] (13.85,\y) -- (13.85,\y-0.45);
+  \draw[<-,thick,black!65] (14.1,\y) -- (14.1,\y-0.45);
+}
+\node[slab,rotate=90] at (14.7,4.3) {convection};
+\draw[<->,thick,purple] (11.35,5.15) -- (12.65,5.15);
+\node[slab,purple,align=center,fill=orange!6,inner sep=1pt] at (10.9,4.72) {exchange\\$q(z)\propto e^{z/d}$};
+
+% ---- interface and column labels -------------------------------------
+\node[lab,fill=white,inner sep=1pt] at (4.0,-0.55) {$\psi_S(z)$};
+\node[lab,fill=white,inner sep=1pt] at (12.0,-0.55) {$\psi_N(z)$};
+\node[lab,align=center] at (2.0,-1.25) {Southern Ocean channel\\(diagnostic)};
+\node[lab,align=center] at (8.0,-1.25) {basin column $c_B(z,t)$, area $A_B$\\(prognostic)};
+\node[lab,align=center] at (13.2,-1.25) {north $c_N(z,t)$\\area $A_N$};
+
+% ---- depth axis --------------------------------------------------------
+\draw[->] (-0.6,6) -- (-0.6,-0.1);
+\foreach \d in {0,1,2,3,4}{\draw (-0.68,6-1.5*\d) -- (-0.52,6-1.5*\d);
+  \node[slab,anchor=east] at (-0.7,6-1.5*\d) {\d};}
+\node[slab,rotate=90] at (-1.35,3) {depth (km)};
+\end{tikzpicture}

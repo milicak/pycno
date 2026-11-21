@@ -16,7 +16,7 @@ import matplotlib
 matplotlib.use("Agg")
 
 from pycno import SV, BoxModel, ehlert_levermann_2014, southern_sinking_aabw  # noqa: E402
-from pycno.plotting import plot_overview  # noqa: E402
+from pycno.box.plotting import plot_overview  # noqa: E402
 
 outdir = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")
 outdir.mkdir(parents=True, exist_ok=True)
