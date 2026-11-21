@@ -74,17 +74,61 @@ def isopycnal_slope(
     buoyancy: the linear profile from ``b_south`` to ``b_north``, or, if
     ``surface = (y, b_s)`` is given, that (non-decreasing) profile.
     """
-    b_f = grid.centres_to_faces(b_basin)
-    depth = -grid.z_f  # >= 0
-
-    if surface is None:
-        frac = (b_f - b_south) / (b_north - b_south)
-        y_o = length * np.clip(frac, 0.0, 1.0)
-    else:
-        y_s, b_s = surface
-        y_o = np.interp(b_f, b_s, y_s)  # clamps to the channel ends
+    y_o = outcrop_latitude(grid, b_basin, length=length, b_south=b_south, b_north=b_north, surface=surface)
     dist = np.maximum(length - y_o, min_outcrop_distance * length)
-    return depth / dist
+    return -grid.z_f / dist
+
+
+def outcrop_latitude(
+    grid: Grid,
+    b_basin: np.ndarray,
+    *,
+    length: float,
+    b_south: float,
+    b_north: float,
+    surface: tuple[np.ndarray, np.ndarray] | None = None,
+) -> np.ndarray:
+    """Latitude y_o (m, 0 <= y_o <= L_c) where the isopycnal at each basin face outcrops."""
+    b_f = grid.centres_to_faces(b_basin)
+    if surface is None:
+        return length * np.clip((b_f - b_south) / (b_north - b_south), 0.0, 1.0)
+    y_s, b_s = surface
+    return np.interp(b_f, b_s, y_s)  # clamps to the channel ends
+
+
+def mean_wind_stress(tau: float, profile, y_outcrop: np.ndarray, length: float, n: int = 401) -> np.ndarray:
+    """Wind stress averaged from each outcrop latitude to the northern edge of the channel.
+
+    ``profile(eta)`` gives the meridional shape of the wind stress, eta = y/L_c in
+    [0, 1]. It is normalized to a channel mean of 1, so ``tau`` is the channel-mean
+    stress. Each isopycnal feels the stress averaged over [y_o, L_c], as in
+    PyMOC's Psi_SO (the Ekman transport across the northern edge of the part of
+    the channel where that isopycnal is present).
+    """
+    eta = np.linspace(0.0, 1.0, n)
+    shape = np.asarray(profile(eta), dtype=float) * np.ones(n)
+    shape = shape / np.trapezoid(shape, eta)
+    tail = np.concatenate([np.cumsum(((shape[1:] + shape[:-1]) / 2 * np.diff(eta))[::-1])[::-1], [0.0]])
+    eta_o = np.clip(y_outcrop / length, 0.0, 1.0)
+    width = 1.0 - eta_o
+    mean = np.where(width > 1e-12, np.interp(eta_o, eta, tail) / np.maximum(width, 1e-12), shape[-1])
+    return tau * mean
+
+
+def ekman_taper(z_f: np.ndarray, H: float, *, top_depth: float | None = None, sill_height: float | None = None):
+    """Quadratic tapers of the Ekman transport (PyMOC's Psi_SO forms).
+
+    top: 1 - max(z + H_Ek, 0)^2 / H_Ek^2, i.e. zero at the surface and one below H_Ek;
+    sill: 1 - max(-H + H_sill - z, 0)^2 / H_sill^2, i.e. zero at the bottom and one
+    above H_sill: below a topographic sill the Ekman transport can be returned by a
+    geostrophic flow, so it does not reach the deepest isopycnals.
+    """
+    taper = np.ones_like(z_f)
+    if top_depth is not None:
+        taper *= 1.0 - np.maximum(z_f + top_depth, 0.0) ** 2 / top_depth**2
+    if sill_height is not None:
+        taper *= 1.0 - np.maximum(-H + sill_height - z_f, 0.0) ** 2 / sill_height**2
+    return taper
 
 
 def outcrop_transport(grid: Grid, b_basin: np.ndarray, psi_S: np.ndarray, b_surface: np.ndarray) -> np.ndarray:
@@ -188,18 +232,31 @@ def channel_streamfunction(
     b_north: float,
     min_outcrop_distance: float = 0.05,
     slope: np.ndarray | None = None,
+    surface: tuple[np.ndarray, np.ndarray] | None = None,
+    tau_profile=None,
+    ekman_taper_depth: float | None = None,
+    sill_height: float | None = None,
 ) -> np.ndarray:
     """Residual overturning psi_S at the faces (m^3/s); see the module docstring.
 
     ``K_gm`` is a number or an array at the faces (e.g. from
-    :func:`visbeck_diffusivity`). ``slope`` can be passed if already computed.
+    :func:`visbeck_diffusivity`). ``slope`` can be passed if already computed;
+    ``surface = (y, b_s)`` is the channel surface buoyancy if not linear.
+    ``tau_profile(y/L_c)`` gives a meridional wind-stress shape (see
+    :func:`mean_wind_stress`; ``tau`` is then the channel mean), and
+    ``ekman_taper_depth`` / ``sill_height`` taper the Ekman transport near the
+    surface / bottom (see :func:`ekman_taper`).
     """
     b_f = grid.centres_to_faces(b_basin)
     if slope is None:
         slope = isopycnal_slope(grid, b_basin, length=length, b_south=b_south, b_north=b_north,
-                                min_outcrop_distance=min_outcrop_distance)
+                                min_outcrop_distance=min_outcrop_distance, surface=surface)
+    if tau_profile is not None:
+        y_o = outcrop_latitude(grid, b_basin, length=length, b_south=b_south, b_north=b_north, surface=surface)
+        tau = mean_wind_stress(tau, tau_profile, y_o, length)
+    ekman = tau / (rho0 * abs(f)) * ekman_taper(grid.z_f, grid.H, top_depth=ekman_taper_depth, sill_height=sill_height)
 
-    psi = width * (tau / (rho0 * abs(f)) - K_gm * slope)
+    psi = width * (ekman - K_gm * slope)
     psi[b_f < b_south] = 0.0  # denser than any surface water: does not outcrop
     psi[0] = psi[-1] = 0.0
     return psi

@@ -39,7 +39,11 @@ horizontally uniform basin column is connected to a diagnostic Southern Ocean
 channel in the south and a convective northern column in the north. The note gives
 the model domain, equations and numerics, the spin-up and control run of the
 temperature--salinity configuration, and its sensitivity to the diapycnal diffusivity
-and the Southern Ocean wind stress. Forcing experiments will be added later.
+and the Southern Ocean wind stress. Finally, following Nadeau, Jansen \& Gr\'egorio
+(2025), northern sea ice and a global cooling are added: with a linear equation of
+state cooling only strengthens the overturning, whereas with a simplified nonlinear
+equation of state and a mechanism that erodes the fresh northern cap, the model shows
+a window of Dansgaard--Oeschger-like collapse--recovery events.
 \end{abstract}
 
 \tableofcontents
@@ -181,6 +185,8 @@ AABW, $b_{south} = 0$). In T/S mode $b = 0$ corresponds to $T = 0\,^\circ$C,
 $S = 35$, so new AABW ($T_s = 0\,^\circ$C, $S_s = 34.7$) has
 $b_{south} \approx 1.1\,^\circ$C equivalent. Buoyancy is plotted as a ``temperature
 equivalent'' $b/(g\alpha_T)$, i.e.\ $1\,^\circ\mathrm{C} \approx 2\times10^{-3}$\,m\,s$^{-2}$.
+A simplified nonlinear equation of state is available as an option
+(Section~\ref{sec:do}, Eq.~\ref{eq:roquet}).
 
 \subsection{Sign convention}
 
@@ -782,6 +788,243 @@ value changed with respect to a plain maximum: the upper cell for
 $\kappa_{basin} = 3\times10^{-4}$ (3.7 instead of 5.7\,Sv).
 
 %=====================================================================
+\section{Equation of state, sea ice and D-O variability}
+\label{sec:do}
+%=====================================================================
+
+\subsection{Motivation}
+
+Nadeau, Jansen \& Gr\'egorio (2025, hereafter NJG25) explain Dansgaard--Oeschger
+(D-O) cycles as a relaxation oscillation built on three feedbacks: two fast positive
+ones, sea ice (ice insulates the northern surface, so convection weakens further) and
+salt advection, and a slow negative one, the deep-ocean temperature. During
+interstadials the strong AMOC slowly cools the deep ocean until the northern surface
+freezes and the AMOC collapses; during stadials diffusion slowly warms the deep ocean
+until it becomes lighter than the northern halocline, convection restarts and the ice
+melts. In an idealized GCM and in a three-box model, oscillations occur in a window of
+global cooling between a permanently ``on'' and a permanently ice-covered ``off''
+state. Both use temperature and salinity with the full nonlinear equation of state.
+(The earlier multi-column studies, Jansen \& Nadeau 2019 and Nadeau \& Jansen 2020,
+carry buoyancy only and have no salinity.)
+
+\subsection{Additions to the model}
+
+\paragraph{Global cooling.} A forcing $\Delta T(t)$ is added to both surface
+temperature targets, $T^*_B$ and $T^*_N$.
+
+\paragraph{Northern sea ice.} As in NJG25, the ice volume is
+$V_{ice} = \mu\,\max(T_f - T, 0)^4$ and the northern heat loss is damped by
+$e^{-V_{ice}/V_0}$; in pycno.nv the T restoring of the top northern cell becomes
+\begin{equation}
+\mathcal{F}_T = \frac{\Delta z}{\tau_r}\,(T^*_N - T_N)\,
+\exp\!\left[-c\,\max(T_f - T_N, 0)^4\right], \qquad
+c = \mu/V_0 = 0.006\ \mathrm{K^{-4}},\ T_f = 3.5\,^\circ\mathrm{C}.
+\end{equation}
+
+\paragraph{Nonlinear equation of state.} The simplified equation of state of
+Roquet et al.\ (2015), without the thermobaric terms (so that buoyancy remains a
+potential, surface-referenced quantity, as convective adjustment requires):
+\begin{equation}
+\rho' = -a_0\left(1 + \tfrac12\lambda_1 T_a\right)T_a + b_0\left(1 - \tfrac12\lambda_2 S_a\right)S_a
+ - \nu\,T_a S_a, \qquad b = -g\,\frac{\rho'(T,S) - \rho'(0, 35)}{\rho_0},
+\label{eq:roquet}
+\end{equation}
+with $T_a = T - 10\,^\circ$C, $S_a = S - 35$, $a_0 = 0.1655$\,kg\,m$^{-3}$\,K$^{-1}$,
+$b_0 = 0.76554$\,kg\,m$^{-3}$\,psu$^{-1}$, $\lambda_1 = 0.05952$\,K$^{-1}$,
+$\lambda_2 = 7.4914\times10^{-4}$\,psu$^{-1}$, $\nu = 2.4341\times10^{-3}$\,kg\,m$^{-3}$\,K$^{-1}$\,psu$^{-1}$
+and $\rho_0 = 1026$\,kg\,m$^{-3}$. The thermal expansion coefficient is
+$6.5\times10^{-5}$\,K$^{-1}$ at 0\,$^\circ$C, $9.9\times10^{-5}$ at 3.5\,$^\circ$C and
+$2.4\times10^{-4}$ at 18\,$^\circ$C, against $2\times10^{-4}$ everywhere for the linear
+EOS. In cold water, salinity therefore controls the buoyancy much more strongly. This is
+the reason, argued by Winton (1997), why cold climates are prone to deep decoupling.
+
+\subsection{Benchmark: the NJG25 simple model}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{simple_do/fig_simple_do.png}
+\caption{Python port of the NJG25 three-box model (\texttt{examples/simple\_do\_model.py},
+21 cooling levels $\times$ 20\,kyr). (a) Northern surface temperature for five cooling
+levels; (b) fraction of time in stadials; (c) mean stadial and interstadial length
+(stadial: $T_N < 1\,^\circ$C, interstadial: $T_N > 2\,^\circ$C).}
+\label{fig:simple_do}
+\end{figure}
+
+The port (Fig.~\ref{fig:simple_do}) reproduces the qualitative behaviour of their
+Fig.~7: no stadials for $\Delta T \ge -0.3\,^\circ$C, a stadial fraction that rises to
+nearly one at $-2\,^\circ$C, interstadials that shorten from about 3000 to fewer than
+100 years and stadials that lengthen from about 300 to more than 1000 years.
+
+\subsection{Global-cooling sweeps in pycno.nv}
+
+Each case: T/S mode, sea ice on, northern T restoring 125 days (the NJG25 piston
+velocity), 3000-year spin-up with restoring, mixed boundary conditions, then 10\,kyr with
+red noise on the northern surface temperature (15-year memory, amplitude matched in
+buoyancy to NJG25). \texttt{examples/nv\_do\_sweep.py}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.49\textwidth]{do_sweep/fig_do_sweep.png}\hfill
+\includegraphics[width=0.49\textwidth]{do_sweep_roquet/fig_do_sweep.png}
+\caption{Cooling sweeps without basin--north exchange. Left: linear EOS. Right:
+nonlinear EOS (Eq.~\ref{eq:roquet}). Red: AMOC; blue: northern surface temperature;
+dotted: freezing threshold $T_f$.}
+\label{fig:do_noex}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{do_sweep_roquet_ex5/fig_do_sweep.png}
+\caption{Cooling sweep with the nonlinear EOS and a surface-intensified basin--north
+exchange (5\,Sv, $d = 300$\,m).}
+\label{fig:do_ex}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{llll}
+\toprule
+EOS & exchange & $\Delta T$ & behaviour \\
+\midrule
+linear & none & 0 to $-4$\,$^\circ$C & no transitions; AMOC 13.1 $\to$ 15.5\,Sv \\
+nonlinear & none & 0 to $-2$\,$^\circ$C & growing variability, no collapse \\
+nonlinear & none & $\le -2.25$\,$^\circ$C & one collapse, no recovery \\
+nonlinear & 5\,Sv, 300\,m & $-2$, $-2.25$\,$^\circ$C & no collapse \\
+nonlinear & 5\,Sv, 300\,m & $-2.5$ to $-3.5$\,$^\circ$C & 1, 1, 4, 6 collapse--recovery events \\
+\bottomrule
+\end{tabular}
+\caption{Summary of the cooling sweeps (10\,kyr each).}
+\label{tab:do}
+\end{table}
+
+\paragraph{Linear EOS: no window.} Cooling strengthens the AMOC
+(Fig.~\ref{fig:do_noex}, left). With a constant $\alpha_T$ a colder northern column is
+always much denser, so the thermal drive grows; the northern surface only reaches $T_f$
+near $-2\,^\circ$C and the ice factor stays above 0.94 even at $-4\,^\circ$C. The
+sea-ice feedback never engages.
+
+\paragraph{Nonlinear EOS: collapse but no recovery.} With small thermal expansion in
+cold water, cooling increases the variability and, for $\Delta T \le -2.25\,^\circ$C,
+the AMOC collapses into an ice-covered off state (Fig.~\ref{fig:do_noex}, right). It
+does not recover within 10\,kyr: in the off state the northern column develops a very
+fresh surface cap, and the deep ocean never becomes lighter than it. (The collapsed
+runs also drift by about $-1.2$\,psu in basin salinity, because the open channel does not
+conserve salt.)
+
+\paragraph{Nonlinear EOS with basin--north exchange: a D-O window.} With the exchange
+that flushes the fresh cap (Fig.~\ref{fig:do_ex}), collapses are followed by abrupt
+recoveries, often with an overshoot of the AMOC. The number of events grows with
+cooling (none at $-2.25\,^\circ$C, six in 10\,kyr at $-3.5\,^\circ$C), in line with the
+NJG25 result that stadials become more frequent and longer in colder climates, and the
+salinity drift is small ($\le 0.3$\,psu). The stadials (100--250 years) are shorter than
+in NJG25 (at least about 500 years): pycno.nv sits at the warm edge of the window, and no
+attempt was made to tune it further.
+
+\subsection{Strength and depth of the basin--north exchange}
+
+The exchange $q(z) = Q\,e^{z/d}/\sum_k e^{z_k/d}$ plays the role of the background
+overturning $\psi_{bg}$ of the NJG25 simple model, which carries salt into the
+northern box when convection is off and so sets the recovery. $\psi_{bg} = 1.3$\,Sv is a
+tuned value (their Table~A1) for a northern box of $6\times10^{12}$\,m$^2$; scaled to the
+area of our northern column ($10^{13}$\,m$^2$) it corresponds to about 2.2\,Sv. We ran
+the cooling sweep for a surface-intensified exchange ($d = 100$\,m) with
+$Q = 1.3$, 1.5 and 2.0 to 4.0\,Sv in steps of 0.25\,Sv (Fig.~\ref{fig:do_bg}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{do_summary_bg.png}
+\caption{Stadial fraction (AMOC $< 3$\,Sv) and number of collapses in 10\,kyr against
+$\Delta T$ for a basin--north exchange $Q$ with $d = 100$\,m (one noise realization per
+point).}
+\label{fig:do_bg}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{ll}
+\toprule
+$Q$ ($d = 100$\,m) & behaviour for $\Delta T = -2$ to $-3.5\,^\circ$C \\
+\midrule
+1.3, 1.5\,Sv & collapse for $\Delta T \le -2.5\,^\circ$C, no recovery \\
+2.0\,Sv & collapse--recovery events from $-2.5\,^\circ$C; stadials of a few hundred years \\
+2.25\,Sv & fewer and shorter events (80--150 years) \\
+2.5--3.75\,Sv & only short dips (20--45 years) \\
+4.0\,Sv & no events \\
+\bottomrule
+\end{tabular}
+\caption{Effect of the exchange strength (single realizations).}
+\label{tab:do_bg}
+\end{table}
+
+With too little exchange the fresh cap survives and the off state is permanent; with
+too much the salt supply prevents the off state from establishing itself. Collapses
+begin at the same cooling ($\Delta T \approx -2.5\,^\circ$C) for 2\,Sv with $d = 100$\,m and
+for 5\,Sv with $d = 300$\,m: both exchange almost the same volume with the top northern
+cell (0.79 and 0.77\,Sv), which sets when the cap forms. They differ below 100\,m
+(0.7 against 3.6\,Sv): the deep exchange of the 5\,Sv case brings warm, salty basin water
+under the cap and shortens the stadials.
+
+Three noise realizations per point show that the stadial statistics near the cold edge
+are dominated by the salt budget of the channel. With 2\,Sv and
+$\Delta T = -3.5\,^\circ$C, all three realizations end in a stadial of 2700--8500 years
+while the basin salinity falls by 0.6--1.2\,psu; with 5\,Sv the cycles continue (6--11
+events in 10\,kyr, stadials of 100--250 years) and the drift is 0.1--0.4\,psu. The long
+stadials of the weaker exchange are therefore partly an artefact of the open channel,
+which removes salt while the AMOC is off. This motivates the channel salt box
+(Section~\ref{sec:saltbox}).
+
+\paragraph{Offset of the cooling window.} The window of pycno.nv
+($\Delta T \approx -2.5$ to $-3.5\,^\circ$C) lies about 2\,$^\circ$C colder than in the
+NJG25 simple model ($-0.3$ to $-2\,^\circ$C). $\Delta T$ is an anomaly relative to each
+model's own control. In our control the top northern cell is at about 5\,$^\circ$C,
+against a freezing threshold $T_f = 3.5\,^\circ$C, so more cooling is needed before the
+sea-ice feedback engages. We did not retune the model: the position of the window
+depends on the control climate, while its existence and its structure (on, oscillating
+and off regimes) are the robust result.
+
+\subsection{Channel salt box}
+\label{sec:saltbox}
+
+By default the channel is an infinite salt reservoir: new AABW enters with a fixed
+$S_{AABW}$, and channel water entering the basin along an isopycnal takes the salinity of
+the receiving level. With \texttt{channel\_salt\_box=True} the channel has a salt content
+$V_c S_c$ that gains exactly the salt the basin loses through $\psiS$:
+\begin{equation}
+V_c\,\frac{dS_c}{dt} = -\sum_k u_{S,k}\,S_{in,k} + F_c + \frac{V_c}{\tau_c}\,(S^*_c - S_c),
+\qquad S_{AABW} = S_c + \Delta S_{brine},
+\label{eq:saltbox}
+\end{equation}
+where the sum is the salt carried from the channel into the basin, in the same upwind
+form as the basin advection (outflow with the basin salinity, inflow with the
+along-isopycnal value or new AABW), and $V_c = W_c L_c H = 8\times10^{16}$\,m$^3$. During
+the spin-up $S_c$ is restored to 34.7 ($\tau_c = 30$\,days); at the switch to mixed
+boundary conditions the restoring is replaced by the flux $F_c$ it supplies. Basin,
+north and box salt then change only through the fixed surface fluxes (exact to
+round-off). $\Delta S_{brine}$ (\texttt{aabw\_salinity\_excess}) represents Antarctic brine
+rejection: it makes new AABW denser, and the extra salt leaves the box with the AABW.
+
+\paragraph{First tests with the salt box and the flux channel surface.} The sweep
+was repeated with \texttt{channel\_salt\_box=True} and \texttt{channel\_surface="flux"} for
+both exchanges ($\Delta T = -2.5$, $-3$, $-3.5\,^\circ$C, three realizations each). The basin
+drift falls to $\le 0.15$\,psu, and with 5\,Sv ($d = 300$\,m) the oscillating regime becomes
+clearer: stadial fractions 0.03, 0.20 and 0.51, 4--9 events per 10\,kyr, stadials of about
+200 and interstadials of 750--1250 years; with 2\,Sv events stay rare and most cold runs end
+in a long stadial. Two problems remain. (i) With the nonlinear EOS, new AABW at
+0\,$^\circ$C and 34.7\,psu is \emph{lighter} than the northern deep water (about
+3\,$^\circ$C, 35.05\,psu), so the control has no abyssal cell; this holds for all
+nonlinear-EOS sweeps above. In the real ocean AABW is densest only through
+thermobaricity, which the simplified EOS omits. (ii) Once an abyssal cell appears, the
+unrestored box salinity drifts upward together with the deep basin (34.7 to about
+35.5--35.9\,psu in 10\,kyr) while the upper ocean freshens: saltier AABW is denser, which
+strengthens the abyssal cell, which brings more salty deep water into the box.
+
+\paragraph{Conclusion.} Two ingredients are needed for D-O-like cycles in pycno.nv: a
+nonlinear equation of state, which lets the sea-ice and salt-advection feedbacks
+collapse the AMOC in a cold climate, and a process that erodes the fresh northern cap
+in the off state, which allows the recovery. A linear equation of state, as used in
+many conceptual models with T and S, removes the cold-climate sensitivity altogether.
+
+%=====================================================================
 \section{Known limitations}
 \label{sec:open}
 %=====================================================================
@@ -796,8 +1039,9 @@ $\kappa_{basin} = 3\times10^{-4}$ (3.7 instead of 5.7\,Sv).
 \item \textbf{Resolution dependence}: AMOC 15.3\,Sv at $N_z = 80$ against 16.6\,Sv
   at $N_z = 40$.
 \item \textbf{Single basin}: there is no Indo-Pacific.
-\item \textbf{Salt budget.} The channel is a reservoir with prescribed surface
-  properties and is not salt-conserving.
+\item \textbf{Salt budget.} By default the channel is a reservoir with prescribed
+  surface properties and is not salt-conserving; the salt box
+  (Section~\ref{sec:saltbox}) closes the budget.
 \end{enumerate}
 
 %=====================================================================
@@ -837,6 +1081,14 @@ found in the original code are in \texttt{docs/model\_description.md}.
 \item[] Visbeck, M., Marshall, J., Haine, T., \& Spall, M. (1997). Specification of
   eddy transfer coefficients in coarse-resolution ocean circulation models.
   \emph{J. Phys. Oceanogr.}, 27, 381--402.
+\item[] Nadeau, L.-P., Jansen, M. F., \& Gr\'egorio, S. (2025). A simple model for global
+  temperature control on Dansgaard--Oeschger oscillations. \emph{J. Climate}, 38,
+  3169--3181.
+\item[] Roquet, F., Madec, G., Brodeau, L., \& Nycander, J. (2015). Defining a simplified
+  yet ``realistic'' equation of state for seawater. \emph{J. Phys. Oceanogr.}, 45,
+  2564--2579.
+\item[] Winton, M. (1997). The effect of cold climate upon North Atlantic Deep Water
+  formation in a simple ocean--atmosphere model. \emph{J. Climate}, 10, 37--51.
 \item[] Toggweiler, J. R., \& Samuels, B. (1995). Effect of Drake Passage on the global
   thermohaline circulation. \emph{Deep-Sea Res. I}, 42, 477--500.
 \item[] Jansen, M. F., \& Nadeau, L.-P. (2016). The effect of Southern Ocean surface

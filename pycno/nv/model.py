@@ -74,6 +74,7 @@ FORCING_NAMES = (
     "b_basin_surface", "b_north_surface", "north_buoyancy_flux", "tau", "b_channel_south",
     "T_basin_surface", "S_basin_surface", "T_north_surface", "S_north_surface",
     "T_channel_south", "S_channel_south", "salt_flux_basin", "salt_flux_north", "freshwater_flux_north",
+    "global_temperature_anomaly", "salt_flux_channel", "aabw_salinity_excess",
 )
 
 
@@ -111,10 +112,20 @@ class ChannelBasinModel:
         #: surface restoring flux applied in the last step, {column: {tracer: flux}},
         #: in tracer units * m/s (per unit area)
         self.restoring_flux = {"basin": {}, "north": {}}
+        if p.channel_salt_box and p.tracers != "ts":
+            raise ValueError("channel_salt_box needs tracers='ts'")
+        #: salinity of the channel salt box (channel_salt_box), psu
+        self.S_channel = None
+        self.channel_box_volume = (p.channel_box_volume if p.channel_box_volume is not None
+                                   else p.channel_width * p.channel_length * p.H)
+        self._channel_salt_to_basin = 0.0  # psu m^3/s, set by tendencies()
+        self._channel_restoring_flux = None
 
         # Initial state: exponential basin profiles between the AABW and the
         # surface values; well-mixed northern column.
         F = self.forcing(0.0, initial=True)
+        if p.channel_salt_box:
+            self.S_channel = F["S_channel_south"]
         if p.channel_surface not in ("prescribed", "flux"):
             raise ValueError(f"Unknown channel_surface option {p.channel_surface!r}")
         #: channel surface buoyancy b_s(y) at the cell centres (channel_surface='flux')
@@ -144,7 +155,11 @@ class ChannelBasinModel:
 
     def _buoyancy(self, column: str) -> np.ndarray:
         c = self.state[column]
-        return c["b"] if "b" in c else buoyancy_from_ts(c["T"], c["S"])
+        return c["b"] if "b" in c else self.buoyancy_ts(c["T"], c["S"])
+
+    def buoyancy_ts(self, T, S):
+        """Buoyancy from T and S with the model's equation of state."""
+        return buoyancy_from_ts(T, S, self.p.equation_of_state)
 
     @property
     def b_basin(self) -> np.ndarray:
@@ -181,14 +196,22 @@ class ChannelBasinModel:
         """
         p = self.p
         F = {name: evaluate(getattr(p, name), t_years) for name in FORCING_NAMES}
+        F["T_basin_surface"] += F["global_temperature_anomaly"]
+        F["T_north_surface"] += F["global_temperature_anomaly"]
         if p.tracers == "ts":
-            F["b_channel_south"] = float(buoyancy_from_ts(F["T_channel_south"], F["S_channel_south"]))
+            # salinity of new AABW: fixed, or from the channel salt box
+            if p.channel_salt_box:
+                F["S_channel_box"] = F["S_channel_south"] if self.S_channel is None else self.S_channel
+                F["S_aabw"] = F["S_channel_box"] + F["aabw_salinity_excess"]
+            else:
+                F["S_aabw"] = F["S_channel_south"]
+            F["b_channel_south"] = float(self.buoyancy_ts(F["T_channel_south"], F["S_aabw"]))
         if p.b_channel_north is not None:
             F["b_channel_north"] = evaluate(p.b_channel_north, t_years)
         elif p.tracers == "buoyancy":
             F["b_channel_north"] = F["b_basin_surface"]
         elif initial:
-            F["b_channel_north"] = float(buoyancy_from_ts(F["T_basin_surface"], F["S_basin_surface"]))
+            F["b_channel_north"] = float(self.buoyancy_ts(F["T_basin_surface"], F["S_basin_surface"]))
         else:
             F["b_channel_north"] = float(self.b_basin[0])
         return F
@@ -215,8 +238,20 @@ class ChannelBasinModel:
             b_north=F["b_channel_north"],
             min_outcrop_distance=p.min_outcrop_distance,
             slope=slope,
+            surface=self.channel_surface_profile(F),
+            tau_profile=p.tau_profile,
+            ekman_taper_depth=p.ekman_taper_depth,
+            sill_height=p.sill_height,
         )
         return psi_N, psi_S
+
+    def sea_ice_factor(self) -> float:
+        """Damping of the northern heat loss by sea ice, exp(-c max(T_f - T_top, 0)^4) (1 = no ice)."""
+        p = self.p
+        if not (p.north_sea_ice and p.tracers == "ts"):
+            return 1.0
+        cold = max(p.sea_ice_freezing_temperature - float(self.state["north"]["T"][0]), 0.0)
+        return math.exp(-p.sea_ice_coefficient * cold**4)
 
     def channel_target(self, F: dict) -> np.ndarray:
         """Linear channel surface buoyancy b*(y) at the channel cell centres."""
@@ -275,7 +310,7 @@ class ChannelBasinModel:
         # AABW entry level: inflow there has the properties of new AABW
         k_aabw = aabw_entry_cell(self.grid, bB, F["b_channel_south"])
         aabw_inflow = k_aabw > 0 and u_south[k_aabw] > 0.0
-        aabw_value = {"b": F["b_channel_south"], "T": F["T_channel_south"], "S": F["S_channel_south"]}
+        aabw_value = {"b": F["b_channel_south"], "T": F["T_channel_south"], "S": F.get("S_aabw")}
 
         tend = {"basin": {}, "north": {}}
         for name in self.tracer_names:
@@ -292,6 +327,9 @@ class ChannelBasinModel:
                 cB, W_basin, [(u_south, c_in_south), (u_from_north, cN)], p.basin_area * dz
             )
             tend["north"][name] = advective_tendency(cN, W_north, [(u_from_basin, cB)], p.north_area * dz)
+            if name == "S":
+                # salt carried from the channel into the basin (same upwind form as above)
+                self._channel_salt_to_basin = float(np.sum(np.where(u_south > 0.0, u_south * c_in_south, u_south * cB)))
             if p.north_exchange > 0.0:
                 # two-way exchange: equal volumes in both directions at every level
                 q = self.exchange_per_level
@@ -326,7 +364,10 @@ class ChannelBasinModel:
         if name == "b":
             return F[f"b_{column}_surface"], getattr(p, f"tau_restore_{column}")
         if name == "T":
-            return F[f"T_{column}_surface"], getattr(p, f"tau_restore_{column}")
+            tau = getattr(p, f"tau_restore_{column}")
+            if column == "north" and p.north_sea_ice:
+                tau = tau / self.sea_ice_factor()
+            return F[f"T_{column}_surface"], tau
         return F[f"S_{column}_surface"], getattr(p, f"tau_restore_S_{column}")
 
     def step(self):
@@ -348,7 +389,9 @@ class ChannelBasinModel:
             if p.tracers == "buoyancy":
                 c["b"] = convective_adjustment(c["b"])
             else:
-                _, c["T"], c["S"] = convective_adjustment(buoyancy_from_ts(c["T"], c["S"]), c["T"], c["S"])
+                _, c["T"], c["S"] = convective_adjustment(self.buoyancy_ts(c["T"], c["S"]), c["T"], c["S"])
+        if self.S_channel is not None:
+            self._step_channel_salt(F)
         if self.b_channel is not None:
             # channel surface buoyancy, advected by the residual flow of this step
             transport = outcrop_transport(self.grid, b_basin_old, psi_S, self.b_channel)
@@ -358,6 +401,28 @@ class ChannelBasinModel:
                 mixed_layer_depth=p.channel_mixed_layer_depth, restore_time=p.channel_restore_time)
         self.time += p.dt
         return psi_N, psi_S, F
+
+    def _step_channel_salt(self, F):
+        """Channel salt box: V_c dS_c/dt = -(salt into the basin) + salt flux + restoring (implicit)."""
+        p, V = self.p, self.channel_box_volume
+        S = self.S_channel + p.dt * (F["salt_flux_channel"] - self._channel_salt_to_basin) / V
+        tau = p.tau_restore_S_channel
+        if math.isinf(tau):
+            self._channel_restoring_flux = 0.0
+        else:
+            target = F["S_channel_south"]
+            S = (S + p.dt / tau * target) / (1.0 + p.dt / tau)
+            self._channel_restoring_flux = V * (target - S) / tau
+        self.S_channel = float(S)
+
+    @property
+    def total_salt(self) -> float:
+        """Salt content of basin + north (+ channel box), psu m^3 (T/S mode)."""
+        dz = self.grid.dz
+        total = (self.p.basin_area * self.state["basin"]["S"].sum() + self.p.north_area * self.state["north"]["S"].sum()) * dz
+        if self.S_channel is not None:
+            total += self.channel_box_volume * self.S_channel
+        return float(total)
 
     def run(self, n_years: float | None = None) -> "NVResults":
         """Integrate for ``n_years`` (default ``p.run_years``) and return snapshots.
@@ -390,7 +455,10 @@ class ChannelBasinModel:
             raise ValueError("only available with tracers='ts'")
         if not self.restoring_flux["basin"]:
             raise RuntimeError("run the model for at least one step first")
-        return {column: float(self.restoring_flux[column]["S"]) for column in ("basin", "north")}
+        flux = {column: float(self.restoring_flux[column]["S"]) for column in ("basin", "north")}
+        if self.S_channel is not None:
+            flux["channel"] = float(self._channel_restoring_flux)  # total, psu m^3/s
+        return flux
 
     def switch_to_mixed_boundary_conditions(self) -> dict:
         """Replace salinity restoring by the fixed salt flux it supplies now.
@@ -403,8 +471,10 @@ class ChannelBasinModel:
         """
         flux = self.surface_salt_restoring_flux()
         p = self.p
-        if callable(p.salt_flux_basin) or callable(p.salt_flux_north):
-            raise ValueError("salt_flux_basin/north must be numbers to switch boundary conditions")
+        if callable(p.salt_flux_basin) or callable(p.salt_flux_north) or callable(p.salt_flux_channel):
+            raise ValueError("salt_flux_basin/north/channel must be numbers to switch boundary conditions")
+        if "channel" in flux:
+            p = p.copy(salt_flux_channel=p.salt_flux_channel + flux["channel"], tau_restore_S_channel=math.inf)
         self.p = p.copy(
             salt_flux_basin=p.salt_flux_basin + flux["basin"],
             salt_flux_north=p.salt_flux_north + flux["north"],

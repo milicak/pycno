@@ -14,7 +14,7 @@ Every field marked *forcing* can be a number or a function of time in years
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
-from typing import Literal
+from typing import Callable, Literal
 
 from ..box.parameters import DAY, SV, YEAR  # noqa: F401  (re-exported)
 from .forcing import ForcingLike
@@ -25,12 +25,39 @@ BETA_S = 7.6e-4  #: haline contraction coefficient, 1/psu
 S_REF = 35.0  #: reference salinity for virtual salt fluxes, psu
 
 
-def buoyancy_from_ts(T, S):
-    """Buoyancy (m/s^2) from temperature (degC) and salinity (psu), linear EOS.
+#: Coefficients of the simplified equation of state of Roquet et al. (2015), as the
+#: defaults of the NEMO S-EOS (thermobaric terms mu1, mu2 left out).
+ROQUET = dict(rho0=1026.0, a0=1.6550e-1, b0=7.6554e-1, lambda1=5.9520e-2, lambda2=7.4914e-4, nu=2.4341e-3)
 
-    ``b = g * (alpha_T * T - beta_S * (S - S_ref))``. Works on numbers and arrays.
+
+def _roquet_density_anomaly(T, S):
+    """rho' = -a0 (1 + lambda1 Ta/2) Ta + b0 (1 - lambda2 Sa/2) Sa - nu Ta Sa, Ta = T - 10, Sa = S - 35 (kg/m^3)."""
+    c = ROQUET
+    Ta, Sa = T - 10.0, S - 35.0
+    return -c["a0"] * (1 + 0.5 * c["lambda1"] * Ta) * Ta + c["b0"] * (1 - 0.5 * c["lambda2"] * Sa) * Sa - c["nu"] * Ta * Sa
+
+
+def buoyancy_from_ts(T, S, eos: str = "linear"):
+    """Buoyancy (m/s^2) from temperature (degC) and salinity (psu). Works on numbers and arrays.
+
+    ``eos="linear"``: b = g (alpha_T T - beta_S (S - S_ref)), alpha_T = 2e-4 /K.
+    ``eos="roquet"``: simplified nonlinear EOS of Roquet et al. (2015, J. Phys.
+    Oceanogr., 45, 2564-2579) without thermobaricity, b = -g (rho'(T,S) - rho'(0,35)) / rho0.
+    The thermal expansion grows with temperature (cabbeling): alpha_T ~ 6.5e-5 /K at
+    0 degC, 9.5e-5 at 3.5 degC and 2.4e-4 at 18 degC, so in cold water salinity
+    controls the buoyancy much more than with the linear EOS. Both forms give b = 0
+    at T = 0 degC, S = 35.
     """
-    return G * (ALPHA_T * T - BETA_S * (S - S_REF))
+    if eos == "linear":
+        return G * (ALPHA_T * T - BETA_S * (S - S_REF))
+    if eos == "roquet":
+        return -G * (_roquet_density_anomaly(T, S) - _roquet_density_anomaly(0.0, 35.0)) / ROQUET["rho0"]
+    raise ValueError(f"Unknown equation of state {eos!r}")
+
+
+def thermal_expansion(T, S, eos: str = "linear", dT: float = 1e-3):
+    """Thermal expansion coefficient alpha_T (1/K) = (db/dT) / g of the chosen EOS."""
+    return (buoyancy_from_ts(T + dT, S, eos) - buoyancy_from_ts(T - dT, S, eos)) / (2 * dT * G)
 
 
 def buoyancy_from_temperature(dT: float) -> float:
@@ -71,6 +98,10 @@ class NVParameters:
     #: state (:func:`buoyancy_from_ts`). Needed for freshwater forcing and the
     #: salt-advection feedback (see the "T/S mode" section below).
     tracers: Literal["buoyancy", "ts"] = "buoyancy"
+    #: Equation of state in T/S mode (see :func:`buoyancy_from_ts`): ``'linear'``
+    #: (constant alpha_T, beta_S) or ``'roquet'`` (simplified nonlinear EOS of Roquet
+    #: et al. 2015: thermal expansion small in cold water, cabbeling).
+    equation_of_state: Literal["linear", "roquet"] = "linear"
 
     # ------------------------------------------------------------------
     # Vertical grid
@@ -143,6 +174,19 @@ class NVParameters:
     #: circulation (Marshall & Radko 2003; Nikurashin & Vallis 2011). The end values
     #: b_s(0) = b_channel_south and b_s(L_c) = b_channel_north stay fixed.
     channel_surface: Literal["prescribed", "flux"] = "prescribed"
+    #: Meridional shape of the channel wind stress, a function of eta = y/L_c in [0, 1]
+    #: (``None``: uniform). It is normalized to a channel mean of 1, so ``tau`` stays
+    #: the channel-mean stress: tau(y, t) = tau(t) * shape(y/L_c). Each isopycnal feels
+    #: the stress averaged from its outcrop to the northern edge (as in PyMOC), e.g.
+    #: ``lambda eta: np.sin(np.pi * eta)**2``.
+    tau_profile: Callable | None = None
+    #: Quadratic taper of the Ekman transport near the surface, depth H_Ek in m
+    #: (``None``: no taper). Psi_Ek * (1 - max(z + H_Ek, 0)^2 / H_Ek^2), as in PyMOC.
+    ekman_taper_depth: float | None = None
+    #: Quadratic taper of the Ekman transport near the bottom, height H_sill in m above
+    #: the bottom (``None``: no taper). Represents a topographic sill below which the
+    #: Ekman transport is returned geostrophically: Psi_Ek * (1 - max(-H + H_sill - z, 0)^2 / H_sill^2).
+    sill_height: float | None = None
     channel_ny: int = 40  #: number of grid cells of b_s(y) across the channel
     channel_mixed_layer_depth: float = 50.0  #: h_m, m
     #: tau_s, s. h_m/tau_s is the piston velocity of the air-sea buoyancy exchange;
@@ -201,6 +245,38 @@ class NVParameters:
     #: compensation, every hosing permanently lowers the mean salinity under
     #: mixed boundary conditions, and a non-zero mean flux causes a steady drift.
     compensate_hosing: bool = True
+    #: Prognostic channel salt box (T/S mode). By default the channel is an infinite
+    #: reservoir: new AABW always has S_channel_south, and channel water entering the
+    #: basin takes the salinity of the receiving level, so the basin + north salt
+    #: content is not conserved. With the box, the channel has a salt content
+    #: V_c S_c that gains exactly the salt the basin loses through psi_S (outflow
+    #: with basin salinity, inflow with the along-isopycnal values and new AABW), plus
+    #: a surface flux salt_flux_channel. New AABW has S_c + aabw_salinity_excess.
+    #: S_channel_south is then the initial box salinity and its restoring target
+    #: (time scale tau_restore_S_channel); switch_to_mixed_boundary_conditions
+    #: replaces the restoring by the fixed flux it supplies, as for the columns.
+    channel_salt_box: bool = False
+    #: Volume of the channel salt box V_c, m^3. ``None``: channel_width * channel_length * H.
+    channel_box_volume: float | None = None
+    tau_restore_S_channel: float = 30 * DAY  #: restoring time of the box salinity, s
+    #: Surface salt flux into the channel box - *forcing*, psu m^3/s (positive = saltier)
+    salt_flux_channel: ForcingLike = 0.0
+    #: Salinity of new AABW above the box salinity - *forcing*, psu (brine rejection;
+    #: channel_salt_box only). The extra salt leaves the box with the AABW.
+    aabw_salinity_excess: ForcingLike = 0.0
+    #: Global surface temperature anomaly - *forcing*, degC. Added to both
+    #: T_basin_surface and T_north_surface (negative = cooling), as the global
+    #: cooling of Nadeau, Jansen & Gregorio (2025).
+    global_temperature_anomaly: ForcingLike = 0.0
+    #: Northern sea ice (T/S mode). Ice insulates the northern surface: the T
+    #: restoring of the top northern cell is weakened by the factor
+    #: exp(-c * max(T_f - T, 0)^4), with T the top-cell temperature. This is the
+    #: sea-ice feedback of Nadeau, Jansen & Gregorio (2025), where
+    #: V_ice = mu (T - T_f)^4 and the heat loss is damped by exp(-V_ice/V0);
+    #: c = mu/V0 = 0.3e11/5e12 = 0.006 K^-4 and T_f = 3.5 degC.
+    north_sea_ice: bool = False
+    sea_ice_freezing_temperature: float = 3.5  #: T_f, degC
+    sea_ice_coefficient: float = 0.006  #: c = mu_ice/V0, K^-4
 
     # ------------------------------------------------------------------
     # Initial conditions

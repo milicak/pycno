@@ -70,6 +70,10 @@ Examples (figures are written to the given folder):
 python examples/nv_setup_plots.py figures/ts_spinup_control  # T/S set-up: diffusivity, spin-up surface forcing and fluxes
 python examples/nv_sensitivity.py figures/sensitivity          # kappa_basin; tau with constant K, Visbeck K, flux channel surface (25 runs, ~5 min)
 python examples/nv_sensitivity_plots.py figures/sensitivity    # figures and summary tables for the above
+python examples/nv_so_options.py figures/so_options          # SO wind-stress profile and Ekman tapers (5 runs)
+python examples/compare_pymoc.py figures/pymoc_comparison    # single-basin comparison with PyMOC (needs PyMOC)
+python examples/simple_do_model.py figures/simple_do          # port of the Nadeau et al. (2025) simple D-O model (Fig. 7)
+python examples/nv_do_sweep.py figures/do_sweep              # global-cooling sweep with northern sea ice (args: noise factor, EOS, cooling list, exchange)
 python examples/nv_spinup_and_forcing.py figures/   # channel-basin (buoyancy): spin-up, periodic forcing
 python examples/nv_hosing_experiments.py hosing/          # channel-basin (T/S): pulses, hysteresis, noise (~15 min)
 python examples/nv_hosing_experiments.py hosing_ex/ 5 300 # same, with 5 Sv surface-intensified basin-north exchange

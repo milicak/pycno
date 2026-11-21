@@ -22,6 +22,7 @@ from . import forcing
 from .model import ChannelBasinModel, NVResults
 from .parameters import (
     buoyancy_from_ts,
+    thermal_expansion,
     NVParameters,
     buoyancy_from_salinity,
     buoyancy_from_temperature,
@@ -35,6 +36,7 @@ __all__ = [
     "buoyancy_from_salinity",
     "buoyancy_from_temperature",
     "buoyancy_from_ts",
+    "thermal_expansion",
     "forcing",
     "freshwater_to_buoyancy_flux",
 ]

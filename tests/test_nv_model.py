@@ -16,7 +16,9 @@ from pycno.nv.overturning import (  # noqa: E402
     ThermalWind,
     channel_streamfunction,
     channel_surface_step,
+    ekman_taper,
     isopycnal_slope,
+    mean_wind_stress,
     visbeck_diffusivity,
 )
 
@@ -131,6 +133,45 @@ class Overturning(unittest.TestCase):
         self.assertLess(np.abs(resid).max(), 1e-12)
         self.assertTrue(np.all(b <= target + 1e-12))  # northward flow brings denser water: b_s < b*
 
+    def test_wind_profile_and_ekman_tapers(self):
+        """Outcrop-to-edge mean wind stress and PyMOC-form Ekman tapers."""
+        L = 2e6
+        y_o = np.linspace(0, L, 11)
+        np.testing.assert_allclose(mean_wind_stress(0.1, lambda e: np.ones_like(e), y_o, L), 0.1)
+        # linear shape 2*eta (mean 1): mean over [eta_o, 1] = 1 + eta_o
+        np.testing.assert_allclose(mean_wind_stress(0.1, lambda e: 2 * e, y_o, L), 0.1 * (1 + y_o / L), rtol=1e-6)
+        z = self.grid.z_f
+        top = ekman_taper(z, 4000.0, top_depth=100.0)
+        self.assertEqual(top[0], 0.0)
+        self.assertTrue(np.all(top[-z >= 100] == 1.0))
+        sill = ekman_taper(z, 4000.0, sill_height=1500.0)
+        self.assertAlmostEqual(sill[-1], 0.0)
+        self.assertTrue(np.all(sill[-z <= 2500] == 1.0))
+        # uniform profile and no tapers reproduce the plain closure
+        b = 0.03 * np.exp(self.grid.z_c / 800.0)
+        kw = dict(tau=0.1, rho0=1027.0, f=1e-4, K_gm=800.0, width=1e7, length=2e6, b_south=0.0, b_north=0.03)
+        np.testing.assert_allclose(channel_streamfunction(self.grid, b, tau_profile=lambda e: 1 + 0 * e, **kw),
+                                   channel_streamfunction(self.grid, b, **kw))
+
+    def test_channel_matches_pymoc(self):
+        """psi_S agrees with PyMOC's Psi_SO for identical inputs (uniform tau, Ekman tapers)."""
+        try:
+            from pymoc.modules import Psi_SO
+        except ImportError:
+            self.skipTest("PyMOC not installed")
+        g = self.grid
+        b = 0.03 * np.exp(g.z_c / 700.0)
+        b_f = g.centres_to_faces(b)
+        y = np.linspace(0, 2e6, 201)
+        for HEk, Hs in [(None, None), (200.0, 1000.0)]:
+            ours = channel_streamfunction(g, b, tau=0.1, rho0=1027.0, f=1e-4, K_gm=800.0, width=1e7, length=2e6,
+                                          b_south=0.0, b_north=0.035, min_outcrop_distance=1e-9,
+                                          ekman_taper_depth=HEk, sill_height=Hs)
+            so = Psi_SO(z=g.z_f[::-1].copy(), y=y, b=b_f[::-1].copy(), bs=0.035 * y / 2e6, tau=0.1, f=1e-4, rho=1027.0,
+                        L=1e7, KGM=800.0, smax=1e9, HEk=HEk, Hsill=Hs)
+            so.solve()
+            np.testing.assert_allclose(ours[1:-1] / 1e6, so.Psi[::-1][1:-1], atol=1e-6)
+
 
 class TransitionCounting(unittest.TestCase):
     def test_two_thresholds_ignore_short_dips(self):
@@ -193,6 +234,29 @@ class CoupledModel(unittest.TestCase):
         self.assertEqual(res.b_channel.shape, (len(res.time), 40))
         self.assertTrue(np.all(np.isfinite(res.psi_S)))
         self.assertLess(res.so_upper_cell[-1], base.so_upper_cell[-1] + 1 * SV)
+
+    def test_sea_ice_and_global_cooling(self):
+        """Global anomaly shifts both T targets; sea ice weakens northern restoring only below T_f."""
+        m = ChannelBasinModel(NVParameters(tracers="ts", nz=40, north_sea_ice=True, global_temperature_anomaly=-1.5))
+        F = m.forcing(0.0)
+        self.assertAlmostEqual(F["T_basin_surface"], 18.0 - 1.5)
+        self.assertAlmostEqual(F["T_north_surface"], 2.0 - 1.5)
+        m.state["north"]["T"][0] = 5.0
+        self.assertEqual(m.sea_ice_factor(), 1.0)
+        m.state["north"]["T"][0] = 0.5  # 3 K below T_f = 3.5
+        self.assertAlmostEqual(m.sea_ice_factor(), np.exp(-0.006 * 3.0**4))
+        _, tau = m._restoring("north", "T", F)
+        self.assertAlmostEqual(tau, m.p.tau_restore_north / np.exp(-0.006 * 81))
+
+    def test_roquet_equation_of_state(self):
+        """Simplified nonlinear EOS: b(0,35) = 0, thermal expansion small in cold water, model runs."""
+        from pycno.nv.parameters import buoyancy_from_ts, thermal_expansion
+        self.assertAlmostEqual(float(buoyancy_from_ts(0.0, 35.0, "roquet")), 0.0)
+        self.assertTrue(5e-5 < thermal_expansion(0.0, 35.0, "roquet") < 8e-5)
+        self.assertTrue(2.2e-4 < thermal_expansion(18.0, 35.0, "roquet") < 2.6e-4)
+        self.assertAlmostEqual(thermal_expansion(5.0, 35.0, "linear"), 2e-4)
+        res = ChannelBasinModel(NVParameters(tracers="ts", nz=40, equation_of_state="roquet")).run(500)
+        self.assertTrue(5 * SV < res.amoc[-1] < 30 * SV)
 
     def test_default_spinup(self):
         """Default configuration: three-cell circulation with plausible magnitudes."""
@@ -273,6 +337,33 @@ class TSMode(unittest.TestCase):
         s0 = salt()
         m.run(100)
         self.assertAlmostEqual(salt() / s0, 1.0, places=10)
+
+    def test_channel_salt_box_conserves_salt(self):
+        """With the salt box, basin + north + channel salt changes only by the surface fluxes."""
+        from pycno.nv.parameters import YEAR
+
+        m = ChannelBasinModel(NVParameters(tracers="ts", channel_salt_box=True))
+        m.run(50)
+        m.switch_to_mixed_boundary_conditions()
+        p = m.p
+        s0 = m.total_salt
+        m.run(50)
+        rate = p.salt_flux_basin * p.basin_area + p.salt_flux_north * p.north_area + p.salt_flux_channel
+        volume = (p.basin_area + p.north_area) * p.H
+        self.assertAlmostEqual((m.total_salt - s0 - rate * 50 * YEAR) / volume, 0.0, places=9)
+
+    def test_channel_salt_box_sets_aabw(self):
+        """New AABW salinity = box salinity + excess; brine makes AABW denser and the abyssal cell stronger."""
+        base = NVParameters(tracers="ts", channel_salt_box=True, run_years=300)
+        m = ChannelBasinModel(base)
+        F = m.forcing(0.0)
+        self.assertAlmostEqual(F["S_aabw"], 34.7)
+        r0 = m.run()
+        r1 = ChannelBasinModel(base.copy(aabw_salinity_excess=0.1)).run()
+        self.assertLess(r1.b_channel_south[-1], r0.b_channel_south[-1])
+        self.assertGreater(r1.aabw[-1], r0.aabw[-1])
+        with self.assertRaises(ValueError):
+            ChannelBasinModel(NVParameters(channel_salt_box=True))
 
     def test_save_and_load(self):
         import tempfile

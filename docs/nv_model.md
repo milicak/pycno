@@ -60,6 +60,63 @@ slopes respond to the circulation. Parameters: `channel_mixed_layer_depth`
 b_channel_south is fixed; tau_s -> 0 recovers the prescribed case. Results store
 b_s(y, t) as `b_channel` (with `y_channel`); `model.channel_buoyancy_flux` gives B.
 
+Wind-stress profile and Ekman tapers (forms as in PyMOC's `Psi_SO`):
+
+- `tau_profile(eta)`, eta = y/L_c: meridional shape of the wind stress, normalized
+  to a channel mean of 1, so tau(y, t) = tau(t) shape(y/L_c). Each isopycnal feels
+  the stress averaged from its outcrop to the northern edge,
+  <tau>(b) = (1/(L_c - y_o)) ∫_{y_o}^{L_c} tau dy.
+- `ekman_taper_depth` (H_Ek): Psi_Ek × (1 − max(z + H_Ek, 0)²/H_Ek²), zero at the surface.
+- `sill_height` (H_sill): Psi_Ek × (1 − max(−H + H_sill − z, 0)²/H_sill²), zero at the
+  bottom; below a topographic sill the Ekman transport can be returned
+  geostrophically and does not reach the deepest isopycnals.
+
+With identical inputs psi_S matches PyMOC to round-off for uniform tau and the tapers
+(tested when PyMOC is installed). With a tau profile the two differ by about 1 %,
+because PyMOC averages tau as the plain mean of 100 points (endpoints included).
+`examples/nv_so_options.py` runs the options in the T/S reference configuration;
+`examples/compare_pymoc.py` compares the full single-basin model with PyMOC.
+
+Northern sea ice and global cooling (after Nadeau, Jansen & Gregorio 2025):
+
+- `global_temperature_anomaly` (forcing, degC) is added to both `T_basin_surface`
+  and `T_north_surface`.
+- `north_sea_ice=True` weakens the T restoring of the top northern cell by
+  exp(−c max(T_f − T, 0)⁴), with T_f = 3.5 °C and c = 0.006 K⁻⁴ (their
+  V_ice = mu (T − T_f)⁴ and exp(−V_ice/V0)).
+
+`examples/simple_do_model.py` is a Python port of their simple D-O model
+(github.com/lpnadeau/Simple-DO-Model) and reproduces their Fig. 7.
+`examples/nv_do_sweep.py` runs a global-cooling sweep of pycno.nv with sea ice. With
+the linear equation of state no D-O window appears: cooling strengthens the thermal
+drive of the AMOC and the northern surface stays above T_f. A temperature-dependent
+thermal expansion (small at low T, as in the nonlinear EOS of the simple model) is
+the most likely missing ingredient (Winton 1997).
+
+**Nonlinear equation of state** (`equation_of_state="roquet"`): the simplified EOS
+of Roquet et al. (2015) without thermobaricity (NEMO S-EOS coefficients),
+
+    rho' = −a0 (1 + λ1 Ta/2) Ta + b0 (1 − λ2 Sa/2) Sa − ν Ta Sa,   Ta = T − 10, Sa = S − 35
+    b = −g (rho'(T,S) − rho'(0,35)) / rho0
+
+with a0 = 0.1655 kg m⁻³ K⁻¹, b0 = 0.76554 kg m⁻³ psu⁻¹, λ1 = 0.05952 K⁻¹,
+λ2 = 7.4914e-4 psu⁻¹, ν = 2.4341e-3 kg m⁻³ K⁻¹ psu⁻¹, rho0 = 1026 kg m⁻³. The thermal
+expansion is 6.5e-5 K⁻¹ at 0 °C, 9.9e-5 at 3.5 °C and 2.4e-4 at 18 °C (linear EOS:
+2e-4 everywhere), so in cold water salinity dominates the buoyancy.
+
+Cooling sweep results (`examples/nv_do_sweep.py`, sea ice on, 10 kyr with noise):
+
+| EOS | exchange | behaviour |
+|---|---|---|
+| linear | none | no transitions down to ΔT = −4 °C; cooling strengthens the AMOC |
+| roquet | none | strong variability to −2 °C; one-way collapse into an ice-covered off state for ΔT ≤ −2.25 °C (no recovery; fresh northern cap) |
+| roquet | 5 Sv, d = 300 m | collapse–recovery (D-O-like) events, more frequent with cooling: 0, 1, 1, 4, 6 events at ΔT = −2.25, −2.5, −2.75, −3, −3.5 °C; stadials 100–250 years |
+
+Both the nonlinear EOS (for the collapse) and a mechanism that erodes the fresh
+northern cap in the off state (here the basin–north exchange, for the recovery) are
+needed. Without the exchange the collapsed state also drifts in salinity
+(about −1.2 psu in 10 kyr), because the open channel does not conserve salt.
+
 - Near the surface, Ekman wins: psi_S > 0 (upper cell; deep water upwelled in
   the channel returns north as light water).
 - At depth, eddies win: psi_S < 0 (AABW flows north into the basin).
@@ -172,6 +229,36 @@ boundary conditions every pulse permanently lowers the mean salinity: a
 ramp or a non-zero mean noise forcing then drifts by several psu, which makes
 the results meaningless.
 
+**Channel salt box** (`channel_salt_box=True`). By default the channel is an
+infinite salt reservoir: new AABW always enters with `S_channel_south`, and
+channel water entering the basin along an isopycnal takes the salinity of the
+receiving level, whatever salt left the basin at depth. Under mixed boundary
+conditions basin + north salt therefore drifts (≈0.05 psu per 200 years after a
+300-year spin-up; ≈ −1 psu per 10 kyr in a collapsed state). The box closes the
+budget:
+
+    V_c dS_c/dt = −Σ_k u_S,k S_in,k + F_c + V_c (S*_c − S_c)/τ_c,
+    S_AABW = S_c + ΔS_brine
+
+where Σ_k u_S,k S_in,k is the salt carried from the channel into the basin, using
+the same upwind form as the basin advection (outflow with the basin salinity,
+inflow with the along-isopycnal value or new AABW). V_c defaults to
+`channel_width × channel_length × H` (8e16 m³; the basin holds 4e17 m³). During
+the spin-up S_c is restored to `S_channel_south` (`tau_restore_S_channel`, 30 d).
+`switch_to_mixed_boundary_conditions()` replaces that restoring by the fixed flux
+F_c = `salt_flux_channel` it supplies, as for the two columns. Basin + north +
+box salt then changes only through the fixed surface fluxes (exact to round-off,
+tested). New AABW salinity follows the box: S_AABW = S_c + `aabw_salinity_excess`
+(forcing, psu). A positive excess stands for Antarctic brine rejection: it makes
+AABW denser, and the extra salt leaves the box with the AABW. `model.total_salt`
+gives the salt content, and the results contain `S_channel_box` and `S_aabw`.
+
+Caveats found in the first D-O runs with the box (2026-11-21): (i) with
+`equation_of_state="roquet"`, AABW at 0 °C / 34.7 psu is lighter than the northern
+deep water (~3 °C, 35.05 psu), so there is no abyssal cell (the simplified EOS has no
+thermobaricity); (ii) once an abyssal cell exists, the unrestored box salinity drifts
+up with the deep basin (~+0.1 psu/kyr), a positive AABW-salinity feedback.
+
 **Basin–north exchange.** `north_exchange` (m³/s) is a two-way exchange
 between each northern level and the same basin level, with no net overturning;
 it stands for gyre/eddy exchange. `north_exchange_depth` concentrates it near
@@ -189,7 +276,7 @@ See `examples/nv_hosing_experiments.py` (simulations) and
 Every *forcing* parameter (`b_basin_surface`, `b_north_surface`,
 `north_buoyancy_flux`, `tau`, `b_channel_south`, `b_channel_north`, and in T/S
 mode `T_*_surface`, `S_*_surface`, `T/S_channel_south`, `salt_flux_*`,
-`freshwater_flux_north`) accepts a number or a function of time in years. `pycno.nv.forcing` provides `Constant`,
+`freshwater_flux_north`, `global_temperature_anomaly`, `aabw_salinity_excess`) accepts a number or a function of time in years. `pycno.nv.forcing` provides `Constant`,
 `Sinusoid`, `Pulses`, `Ramp` and `RedNoise`, which can be added and scaled.
 `freshwater_to_buoyancy_flux(F, area)` converts m³/s to m²/s³.
 
@@ -216,9 +303,10 @@ mode `T_*_surface`, `S_*_surface`, `T/S_channel_south`, `salt_flux_*`,
    cell. In the collapsed state the basin surface freshens, which distorts the
    outcrop mapping and puts a kink in psi_S in the top ~200 m. Fixing
    `b_channel_north` (or tying it to the restoring T, S) is an alternative.
-8. The channel is not salt-conserving by construction: it is a reservoir with
+8. By default the channel is not salt-conserving: it is a reservoir with
    prescribed surface properties. Under mixed boundary conditions, total salt
-   is only constrained through the AABW salinity.
+   is only constrained through the AABW salinity. Use `channel_salt_box=True`
+   (§4) for long runs under mixed boundary conditions.
 
 ## References
 
