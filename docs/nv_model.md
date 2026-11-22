@@ -349,6 +349,26 @@ It also makes the Nordic cell more robust: at ΔT = −5.5 … −6 °C it stays
 colder ΔT. The noise-free means hardly change (Nordic cell +0.05 Sv). It is the
 default; `tau_relax_S_channel` is kept but off.
 
+**Baseline D-O window with the upper-cell return** (two-column north, 8000-yr
+spin-up, 3 seeds × 20 kyr, `examples/nv_do_twocol_stats.py`: stadial = smoothed
+Nordic convection depth ≤ 100 m, interstadial ≥ 300 m):
+
+| ΔT (°C) | stadial fraction | events / 20 kyr | stadial (yr) | interstadial (yr) | AMOC st / is (Sv) | Nordic st / is (Sv) |
+|---|---|---|---|---|---|---|
+| −6.00 | 0.07 | 56 | 23 | 330 | 6.2 / 7.7 | 2.1 / 3.9 |
+| −6.25 | 0.17 | 99 | 33 | 166 | 6.0 / 7.5 | 1.7 / 3.7 |
+| −6.50 | 0.44 | 109 | 79 | 102 | 5.7 / 7.5 | 1.1 / 3.4 |
+| −6.75 | 0.63 | 100 | 124 | 75 | 5.6 / 7.5 | 0.9 / 3.3 |
+| −7.00 | 0.74 | 75 | 196 | 68 | 5.4 / 7.4 | 0.8 / 3.1 |
+| −7.25 | 0.80 | 70 | 228 | 57 | 5.2 / 7.2 | 0.7 / 2.9 |
+
+The seeds agree to within ±0.03 in stadial fraction; box and basin salinity change
+by ≤ 0.01 psu in 20 kyr. Compared with the restored-box runs the window lies ~1 °C
+colder: with the box salinity in the return flow the upper basin keeps its
+salinity, whereas before the noise-driven cycles moved salt from the upper to the
+deep basin (upper −0.1 to −0.2 psu, Nordic surface −0.4 to −0.8 psu) and favoured
+stadials.
+
 **Ocean freezing point** (`ocean_freezing_point`, −1.8 °C): the ocean temperature
 of every column is floored at the freezing point after each step. The restoring
 targets are not floored, since they act as an effective atmospheric temperature
