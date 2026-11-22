@@ -258,6 +258,16 @@ class CoupledModel(unittest.TestCase):
         res = ChannelBasinModel(NVParameters(tracers="ts", nz=40, equation_of_state="roquet")).run(500)
         self.assertTrue(5 * SV < res.amoc[-1] < 30 * SV)
 
+    def test_roquet_reference_depth(self):
+        """Thermobaricity: at a deep reference, cold fresh AABW becomes denser than warm salty NADW."""
+        from pycno.nv.parameters import buoyancy_from_ts
+        aabw, nadw = (0.0, 34.7), (3.0, 35.05)
+        self.assertAlmostEqual(float(buoyancy_from_ts(0.0, 35.0, "roquet", 2000.0)), 0.0)
+        self.assertGreater(buoyancy_from_ts(*aabw, "roquet", 0.0), buoyancy_from_ts(*nadw, "roquet", 0.0))
+        self.assertLess(buoyancy_from_ts(*aabw, "roquet", 2000.0), buoyancy_from_ts(*nadw, "roquet", 2000.0))
+        m = ChannelBasinModel(NVParameters(tracers="ts", equation_of_state="roquet", eos_reference_depth=2000.0))
+        self.assertAlmostEqual(float(m.buoyancy_ts(*aabw)), float(buoyancy_from_ts(*aabw, "roquet", 2000.0)))
+
     def test_default_spinup(self):
         """Default configuration: three-cell circulation with plausible magnitudes."""
         res = ChannelBasinModel(NVParameters(nz=40)).run(1500)
@@ -364,6 +374,39 @@ class TSMode(unittest.TestCase):
         self.assertGreater(r1.aabw[-1], r0.aabw[-1])
         with self.assertRaises(ValueError):
             ChannelBasinModel(NVParameters(channel_salt_box=True))
+        cold = ChannelBasinModel(base.copy(global_temperature_anomaly=-2.0, aabw_brine_per_degree=0.05,
+                                           aabw_salinity_excess=0.01))
+        self.assertAlmostEqual(cold.forcing(0.0)["S_aabw"], 34.7 + 0.01 + 0.1)
+
+    def test_subpolar_column(self):
+        """Two-column north: psi_N is the sum of both cells, salt is conserved, results carry the parts."""
+        from pycno.nv.parameters import YEAR
+
+        p = NVParameters(tracers="ts", subpolar_column=True, channel_salt_box=True, nz=40,
+                         nordic_exchange=1.0 * SV, subpolar_exchange=1.0 * SV, subpolar_exchange_depth=200.0)
+        m = ChannelBasinModel(p)
+        r = m.run(300)
+        self.assertGreater(r.amoc_subpolar[-1], 1 * SV)
+        self.assertGreater(r.amoc_north[-1], 1 * SV)
+        self.assertGreater(r.amoc[-1], r.amoc_north[-1])
+        parts, _ = m.overturning(parts=True)
+        np.testing.assert_allclose(sum(parts.values()), m.overturning()[0])
+        flux = m.switch_to_mixed_boundary_conditions()
+        self.assertIn("subpolar", flux)
+        m.p = m.p.copy(freshwater_flux_subpolar=0.2 * SV, freshwater_flux_north=0.1 * SV)
+        q = m.p
+        s0 = m.total_salt
+        m.run(50)
+        rate = (q.salt_flux_basin * q.basin_area + q.salt_flux_north * q.north_area
+                + q.salt_flux_subpolar * q.subpolar_area + q.salt_flux_channel)
+        volume = (q.basin_area + q.north_area + q.subpolar_area) * q.H
+        self.assertAlmostEqual((m.total_salt - s0 - rate * 50 * YEAR) / volume, 0.0, places=9)
+
+    def test_subpolar_off_unchanged(self):
+        """Without the subpolar column the results have no subpolar fields."""
+        r = ChannelBasinModel(NVParameters(tracers="ts", nz=40)).run(20)
+        self.assertIsNone(r.psi_subpolar)
+        np.testing.assert_allclose(r.amoc_north, r.amoc)
 
     def test_save_and_load(self):
         import tempfile

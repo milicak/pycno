@@ -15,6 +15,7 @@
 \definecolor{aabw}{RGB}{30,90,190}
 \definecolor{iso}{RGB}{120,120,120}
 \definecolor{fw}{RGB}{0,170,200}
+\definecolor{sub}{RGB}{215,120,0}
 
 \newcommand{\Sv}{\,\mathrm{Sv}}
 \newcommand{\psiN}{\psi_N}
@@ -24,7 +25,7 @@
 circulation for Dansgaard--Oeschger-type variability\\[4pt]
 \large Model description, equations, spin-up and parameter sensitivity}
 \author{}
-\date{21 November 2026}
+\date{22 November 2026}
 
 \begin{document}
 \maketitle
@@ -43,7 +44,12 @@ and the Southern Ocean wind stress. Finally, following Nadeau, Jansen \& Gr\'ego
 (2025), northern sea ice and a global cooling are added: with a linear equation of
 state cooling only strengthens the overturning, whereas with a simplified nonlinear
 equation of state and a mechanism that erodes the fresh northern cap, the model shows
-a window of Dansgaard--Oeschger-like collapse--recovery events.
+a window of Dansgaard--Oeschger-like collapse--recovery events. The D-O configuration
+further adds a salt-conserving channel salt box, cold AABW whose salinity grows with
+cooling (brine rejection), a prognostic channel surface and a second, ice-free
+subpolar sinking column. The latter keeps a weak, shallow AMOC of 4--5\,Sv during
+stadials, while abrupt restarts of the Nordic Seas convection give interstadials of
+8--11\,Sv.
 \end{abstract}
 
 \tableofcontents
@@ -95,11 +101,25 @@ of depth $H = 4000$\,m with three parts, from south to north:
   cold, and freshwater forcing is applied here. Convection keeps it weakly stratified.
   The overturning $\psiN(z)$ between the basin and the northern column follows from
   the thermal-wind balance with the basin--north buoyancy difference (Nikurashin \&
-  Vallis 2012; Jansen \& Nadeau 2016).
+  Vallis 2012; Jansen \& Nadeau 2016). In the D-O configuration it is the Nordic
+  Seas: its heat loss is damped by sea ice and its surface temperature carries red
+  noise.
+\item \textbf{Subpolar column} (optional, area $A_{sp}$). A second, ice-free sinking
+  region south of the sea-ice edge, next to the northern column. It has its own
+  thermal-wind overturning $\psi_{sp}$ with the basin, so the basin feels
+  $\psiN = \psi_{north} + \psi_{sp}$. This follows Rahmstorf's (2002) three modes of
+  the glacial AMOC: a ``warm'' mode with Nordic Seas convection (interstadials), a
+  ``cold'' mode with shallower convection south of the ice edge (stadials) and an
+  ``off'' mode (Heinrich stadials).
 \end{enumerate}
 
-The model is thus vertically resolved (80 levels) but has only three ``points'' in
-the meridional direction. The horizontal axis in Fig.~\ref{fig:schematic} is not to
+The channel can also carry a \textbf{salt box} (optional): its salinity $S_c$ gains
+exactly the salt the basin loses through $\psiS$, and sets the salinity of new AABW
+(Section~\ref{sec:saltbox}). Two-way exchanges $q(z)$ connect the basin with both
+northern columns.
+
+The model is thus vertically resolved (80 levels) but has only three or four
+``points'' in the meridional direction. The horizontal axis in Fig.~\ref{fig:schematic} is not to
 scale.
 
 Two overturning cells form:
@@ -119,17 +139,23 @@ Two overturning cells form:
 \centering
 \resizebox{\textwidth}{!}{\input{schematic}}
 
-\caption{Schematic of the channel--basin model (\texttt{pycno.nv}); the horizontal
-axis is not to scale. Grey: isopycnals, which are flat in the basin, rise through
-the channel to outcrop on the prescribed surface buoyancy $b_s(y)$, and (if lighter
-than the northern water) outcrop at the northern edge. Red: upper (NADW) cell. Blue:
-lower (AABW) cell. In the channel the residual flow $\psi_S$ is the Ekman transport
-minus the eddy (GM) transport along each isopycnal. At the northern edge $\psi_N$
-follows from thermal wind between the basin and the northern column. The prognostic
-variables ($b$, or $T$ and $S$) live only in the two columns. Freshwater forcing $F$
-enters the northern column; with compensation the same amount of salt is added to the
-basin surface. The optional two-way exchange $q(z)$ mixes the northern and basin
-columns level by level without a net overturning.}
+\caption{Schematic of the channel--basin model (\texttt{pycno.nv}) in its D-O
+configuration; the horizontal axis is not to scale and optional components are
+labelled in italics. Grey: isopycnals, which are flat in the basin, rise through the
+channel to outcrop on the channel surface buoyancy $b_s(y,t)$, and outcrop in the
+northern columns if lighter than their surface water. Red: the deep branch of the upper
+(NADW) cell, which sinks in the Nordic (northern) column; orange: the shallow branch
+sinking in the ice-free subpolar column; blue: lower (AABW) cell. In the channel the
+residual flow $\psi_S$ is the Ekman transport minus the eddy (GM) transport along each
+isopycnal. Each northern column exchanges with the basin through its own thermal-wind
+overturning, and the basin feels their sum $\psi_N$. New AABW is formed at the
+freezing point; its salinity is that of the channel salt box plus a brine excess that
+grows with the global cooling $\Delta T$. The Nordic column has sea ice and red noise on
+its surface temperature. Freshwater forcing $F$ can enter either northern column; with
+compensation the same amount of salt is added to the basin surface. Two-way exchanges
+$q_N(z)$ and $q_{sp}(z)$ mix the northern columns with the basin level by level without
+a net overturning. The prognostic variables live in the basin, northern and subpolar
+columns, in the channel salt box and in the channel surface layer.}
 \label{fig:schematic}
 \end{figure}
 %---------------------------------------------------------------------
@@ -164,6 +190,36 @@ $\Delta t$ & \texttt{dt} & 30 days & time step\\
 \caption{Default parameters of the channel--basin model. Buoyancy-mode equivalents:
 $b^*_B = 0.03$\,m\,s$^{-2}$ ($\approx 15\,^\circ$C above AABW), $b^*_N = 0.002$\,m\,s$^{-2}$.}
 \label{tab:params}
+\end{table}
+
+\paragraph{D-O configuration.} The D-O experiments of Section~\ref{sec:do} change the
+defaults as listed in Table~\ref{tab:params_do}.
+
+\begin{table}[H]
+\centering\small
+\resizebox{\textwidth}{!}{\begin{tabular}{lll}
+\toprule
+Code name & Value & Meaning \\
+\midrule
+\texttt{tracers}, \texttt{equation\_of\_state} & \texttt{"ts"}, \texttt{"roquet"} & T/S with the simplified nonlinear EOS (surface reference)\\
+\texttt{north\_sea\_ice}, \texttt{tau\_restore\_north} & on, 125 days & northern sea ice; NJG25 piston velocity\\
+\texttt{global\_temperature\_anomaly} & $\Delta T$ & cooling of $T^*_B$, $T^*_N$, $T^*_{sp}$\\
+\texttt{T\_channel\_south} & $-1.8\,^\circ$C & new AABW at the freezing point\\
+\texttt{channel\_salt\_box} & on & prognostic, salt-conserving channel salinity $S_c$\\
+\texttt{aabw\_brine\_per\_degree} & 0.2\,psu\,K$^{-1}$ & $S_{AABW} = S_c + 0.2\max(-\Delta T, 0)$\\
+\texttt{channel\_surface} & \texttt{"flux"} & prognostic channel surface buoyancy\\
+\texttt{north\_exchange}, \texttt{\_depth} & 5\,Sv, 300\,m & basin--north exchange $q_N$\\
+\texttt{subpolar\_column} & on & second, ice-free sinking column ($A_{sp} = 10^{13}$\,m$^2$)\\
+\texttt{T/S\_subpolar\_surface} & 6\,$^\circ$C, 35.0 & subpolar surface targets (plus $\Delta T$)\\
+\texttt{subpolar\_exchange}, \texttt{\_depth} & 5\,Sv, 300\,m & basin--subpolar exchange $q_{sp}$\\
+noise on $T^*_N$ & AR(1), 15 years & amplitude matched in buoyancy to NJG25\\
+spin-up & 8000 years & restored, then mixed boundary conditions\\
+\bottomrule
+\end{tabular}}
+\caption{Changes from the defaults in the D-O configuration
+(\texttt{examples/nv\_do\_sweep.py} with \texttt{--salt-box --flux-surface --aabw-T -1.8
+--brine 0.2 --subpolar}).}
+\label{tab:params_do}
 \end{table}
 
 %=====================================================================
@@ -281,6 +337,20 @@ fresh, light northern surface layer therefore gives a reversed ($\psiN<0$)
 near-surface cell. The second-order operator is discretized at the interior faces and
 its inverse is precomputed.
 
+\paragraph{Subpolar column.} With \texttt{subpolar\_column=True} a second sinking column
+has its own thermal-wind cell,
+\begin{equation}
+\frac{\partial^2 \psi_{sp}}{\partial z^2} = -\frac{c_{sp}}{f_{sp}}\,\big[b_B(z) - b_{sp}(z)\big],
+\qquad \psiN = \psi_{north} + \psi_{sp},
+\label{eq:tw_sp}
+\end{equation}
+where $\psi_{north}$ is Eq.~\eqref{eq:tw} with the northern (Nordic) column. Both
+cells take water from and return it to the basin; the two northern columns do not
+exchange water directly except through an optional two-way exchange. The thermal-wind
+transport does not depend on the column area, so the strength of the subpolar cell is
+set by $c_{sp}/f_{sp}$ (defaults $1$ and $10^{-4}$\,s$^{-1}$) and by its density contrast
+with the basin.
+
 \subsection{Column equations}
 
 For any tracer $c \in \{b\}$ or $\{T, S\}$, in a column of area $A$:
@@ -297,7 +367,7 @@ $\mathcal{F}_c\,\delta_{\text{top}}$ are the surface fluxes into the top cell.
 
 \paragraph{Basin.} Continuity gives the upward transport
 \begin{equation}
-W_B = \psiN - \psiS .
+W_B = \psiN - \psiS , \qquad \psiN = \psi_{north} + \psi_{sp}.
 \end{equation}
 The lateral inflow per unit depth is $v_S = -\partial_z \psiS$ from the channel and
 $-v_N = \partial_z \psiN$ from the north (each counts as inflow where positive and
@@ -1009,19 +1079,163 @@ both exchanges ($\Delta T = -2.5$, $-3$, $-3.5\,^\circ$C, three realizations eac
 drift falls to $\le 0.15$\,psu, and with 5\,Sv ($d = 300$\,m) the oscillating regime becomes
 clearer: stadial fractions 0.03, 0.20 and 0.51, 4--9 events per 10\,kyr, stadials of about
 200 and interstadials of 750--1250 years; with 2\,Sv events stay rare and most cold runs end
-in a long stadial. Two problems remain. (i) With the nonlinear EOS, new AABW at
-0\,$^\circ$C and 34.7\,psu is \emph{lighter} than the northern deep water (about
-3\,$^\circ$C, 35.05\,psu), so the control has no abyssal cell; this holds for all
-nonlinear-EOS sweeps above. In the real ocean AABW is densest only through
-thermobaricity, which the simplified EOS omits. (ii) Once an abyssal cell appears, the
-unrestored box salinity drifts upward together with the deep basin (34.7 to about
-35.5--35.9\,psu in 10\,kyr) while the upper ocean freshens: saltier AABW is denser, which
-strengthens the abyssal cell, which brings more salty deep water into the box.
+in a long stadial. Two problems remained, which the next subsection resolves.
+(i) With the surface-referenced EOS, new AABW at 0\,$^\circ$C and 34.7\,psu is
+\emph{lighter} than the northern deep water (about 3\,$^\circ$C, 35.05\,psu), so the
+control has no abyssal cell; this holds for all nonlinear-EOS sweeps above. (ii) Once an
+abyssal cell appears, the unrestored box salinity drifts upward together with the deep
+basin.
+
+\subsection{AABW density: cold AABW, thermobaricity and brine}
+\label{sec:aabw_density}
+
+\paragraph{The salt--AABW feedback.} With a fixed box flux $F_c$ the box carries a positive
+feedback, a southern analogue of the Stommel salt-advection feedback: a stronger abyssal
+cell exports more salty AABW and imports salty deep water, so the box becomes saltier and
+AABW denser; a weaker cell lets the box freshen and AABW lighten. With new AABW at the
+freezing point ($-1.8\,^\circ$C) and the surface-referenced EOS, AABW is denser than the
+northern deep water by only 0.07\,kg\,m$^{-3}$. Without noise the control keeps a 6.1\,Sv
+abyssal cell and the box is steady for 20\,kyr, but at $\Delta T = -2.5$ and $-3\,^\circ$C,
+where sea ice keeps the northern deep water at 1.3--2.6\,$^\circ$C, the abyssal cell shuts
+down within about 1\,kyr of the switch and the box freshens by about 0.6\,psu
+(\texttt{examples/nv\_saltbox\_equilibration.py}).
+
+\paragraph{Thermobaricity.} In the real ocean AABW is the densest water only at depth: in
+$\sigma_0$ it is close to NADW, in $\sigma_4$ clearly denser. The Roquet et al.\ (2015)
+EOS contains this through the thermobaric terms,
+\begin{equation}
+\rho' = -a_0\left(1 + \tfrac12\lambda_1 T_a + \mu_1 z_r\right)T_a
+ + b_0\left(1 - \tfrac12\lambda_2 S_a - \mu_2 z_r\right)S_a - \nu\,T_a S_a,
+\end{equation}
+with $\mu_1 = 1.497\times10^{-4}$\,m$^{-1}$ and $\mu_2 = 1.109\times10^{-5}$\,m$^{-1}$. We evaluate
+them at a fixed reference depth $z_r$ (\texttt{eos\_reference\_depth}), so that buoyancy
+stays a single potential quantity and convective adjustment, thermal wind and the channel
+mapping are unchanged (NJG25 likewise evaluate JMD95 at a fixed 1000\,dbar). With
+$z_r = 2000$\,m AABW at $-1.8\,^\circ$C is denser than NADW by 0.32\,kg\,m$^{-3}$ (JMD95:
+0.30), and $\alpha_T = 1.14\times10^{-4}$\,K$^{-1}$ at 0\,$^\circ$C. The abyssal cell then stays
+at 6.1\,Sv for $\Delta T = 0$, $-2.5$ and $-3\,^\circ$C, and the free box is in equilibrium
+(at most 0.024\,psu change in 20\,kyr).
+
+\paragraph{Brine rejection.} To tie AABW to the climate, its salinity excess grows with
+cooling, $\Delta S_{brine} = \gamma\,\max(-\Delta T, 0)$ (\texttt{aabw\_brine\_per\_degree}),
+standing for more Antarctic sea-ice formation in a colder climate; the salt comes from the
+box, so salt stays conserved. With $\gamma = 0.1$\,psu\,K$^{-1}$ ($+0.3$\,psu at
+$-3\,^\circ$C; the glacial deep Southern Ocean was much saltier than today, Adkins et al.
+2002) the box stays near equilibrium ($+0.07$\,psu in 20\,kyr) and the AMOC weakens by
+about 0.7\,Sv at $-3\,^\circ$C. The abyssal transport does not change: in this model it is
+set by the channel ($K_{gm}H/L_c - \tau/\rho_0 f$), so brine acts through the AABW density
+and the deep stratification, not through the abyssal transport.
+
+\subsection{Reference depth of the EOS and the oscillations}
+\label{sec:eos_ref}
+
+A deep reference keeps the abyssal cell but removes the oscillations. With
+$z_r = 2000$\,m or $1000$\,m, AABW at $-1.8\,^\circ$C, the free salt box and the flux
+channel surface, a coarse sweep ($\Delta T = -2$ to $-5\,^\circ$C, one realization of
+10\,kyr each, both exchanges) gives no collapse at all; at $z_r = 1000$\,m, doubling the
+noise only produces dips of 30--50 years. The reason is the thermal expansion of cold
+surface water, which rises from $6.5\times10^{-5}$ ($z_r = 0$) to $8.9\times10^{-5}$
+(1000\,m) and $1.14\times10^{-4}$\,K$^{-1}$ (2000\,m) at 0\,$^\circ$C: the northern surface
+column behaves more like the linear EOS, and salinity no longer dominates its density.
+Convection is a surface process, so the surface reference is the appropriate one for it.
+
+With the surface reference and a stronger brine excess
+($\gamma = 0.2$\,psu\,K$^{-1}$), AABW stays the densest water and the abyssal cell stays at
+6.1\,Sv, and the oscillations return (Fig.~\ref{fig:do_ref0}): for
+$\Delta T = -2$ to $-3.5\,^\circ$C the AMOC varies strongly but stays on (the few
+``events'' are single dips below 3\,Sv), at $-4\,^\circ$C it starts to switch, and at
+$-5\,^\circ$C it is mostly in long stadials (about 2000 years) interrupted by abrupt
+restarts followed by a gradual decline over 200--300 years, the sawtooth shape of the
+Greenland record. In pycno.nv, brine rejection therefore plays the role that
+thermobaricity plays in the real ocean: it keeps AABW the densest water without
+changing the surface physics that sets the northern convection.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{diag_ref0_brine0.2_ex5/fig_do_sweep.png}
+\caption{Cooling sweep with the surface-referenced EOS, AABW at $-1.8\,^\circ$C, brine
+$\gamma = 0.2$\,psu\,K$^{-1}$, salt box, flux channel surface and a single northern column
+(5\,Sv, $d = 300$\,m exchange). Red: AMOC; blue: northern surface temperature.}
+\label{fig:do_ref0}
+\end{figure}
+
+\subsection{Two-column north: an active AMOC in stadials}
+\label{sec:twocol}
+
+In the single-column runs the stadial AMOC is about 1\,Sv, i.e.\ a full collapse. Proxy
+records instead show a weakened and shallower, but active, AMOC during ordinary Greenland
+stadials and a near collapse mainly in Heinrich stadials (B\"ohm et al.\ 2015; Henry et
+al.\ 2016; Lynch-Stieglitz 2017). With one northern column nothing can sink once that
+column is capped. The subpolar column (Eq.~\ref{eq:tw_sp}) provides the second,
+ice-free sinking site of Rahmstorf's (2002) cold mode. In the restored spin-up of the D-O
+configuration the subpolar cell carries 4.3--5.1\,Sv down to about 1350\,m, shallower
+than the Nordic cell, for $\Delta T = 0$ to $-5\,^\circ$C (total AMOC 13.5\,Sv at
+$\Delta T = 0$).
+
+Two further ingredients were needed. Without a basin--subpolar exchange the subpolar
+column caps under mixed boundary conditions and stays off, as the northern column did
+before the basin--north exchange was added; with $q_{sp} = 5$\,Sv ($d = 300$\,m) its cell
+never falls below about 3\,Sv. And with brine the spin-up must be long: the salty AABW
+takes several thousand years to fill the abyss, and after a 3000-year spin-up the fixed
+surface fluxes diagnosed at the switch still contain this trend (a global salinity drift of
+0.011--0.017\,psu\,kyr$^{-1}$, which appeared as a drift of the box and basin salinity and a
+slow decline of the stadial AMOC). After 8000 years the imbalance is about 100 times
+smaller, and the global salinity no longer drifts. Salt is still redistributed between
+the basin and the channel box when the model spends most of its time in stadials: the box
+gains 0.1--0.45\,psu in 10\,kyr and the basin loses 0.02--0.07\,psu (the box holds a fifth
+of the basin volume), the salt--AABW feedback of Section~\ref{sec:aabw_density} acting on
+the changed circulation.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{do_sub8k_ex5_s0/fig_do_sweep.png}
+\caption{Cooling sweep with the two-column north (D-O configuration of
+Table~\ref{tab:params_do}, 8000-year spin-up, one realization of 10\,kyr). Red: total AMOC; grey: subpolar cell;
+blue: northern (Nordic) surface temperature.}
+\label{fig:twocol}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{rrrrrrr}
+\toprule
+$\Delta T$ & stadial & events & stadial & interstadial & AMOC & AMOC \\
+(\,$^\circ$C) & fraction & (10\,kyr) & length (yr) & length (yr) & stadial (Sv) & interst.\ (Sv) \\
+\midrule
+$-4.0$ & 0.02 & 6 & 37 & 1725 & 7.6 & 9.3 \\
+$-4.5$ & 0.04 & 8 & 51 & 916 & 7.7 & 8.8 \\
+$-5.0$ & 0.20 & 13 & 154 & 583 & 7.0 & 8.2 \\
+$-5.5$ & 0.86 & 6 & 1389 & 224 & 5.3 & 8.0 \\
+$-6.0$ & 0.98 & 3 & 1750 & 64 & 5.1 & 8.0 \\
+\bottomrule
+\end{tabular}
+\caption{Statistics of Fig.~\ref{fig:twocol}. Stadials are defined by the Nordic cell
+alone (below 2\,Sv; they end when it exceeds 5\,Sv), so the total AMOC in stadials is
+mostly the subpolar cell (\texttt{examples/nv\_do\_twocol\_stats.py}).}
+\label{tab:twocol}
+\end{table}
+
+The two-column north gives the intended structure (Fig.~\ref{fig:twocol}): in the
+stadial-dominated regime ($\Delta T \le -5.5\,^\circ$C) the AMOC stays at 4--5\,Sv,
+carried by the subpolar cell, and abrupt restarts of the Nordic convection raise it to
+8--11\,Sv, followed by a gradual decline. The regime sequence with cooling is that of
+NJG25: rare short stadials at $-4$ to $-4.5\,^\circ$C, frequent switching at
+$-5\,^\circ$C, and long stadials with short interstadials below $-5.5\,^\circ$C. The
+interstadials are short (decades to a few hundred years) in the cold part of the
+window; the part of the window where stadials and interstadials both last a few hundred
+years lies near $\Delta T = -5\,^\circ$C (stadials of about 150, interstadials of about 580
+years) and is the target of the baseline sweep
+(several realizations of 20\,kyr in 0.25\,$^\circ$C steps). The window lies about
+4\,$^\circ$C colder than in NJG25: besides the warmer northern control (above), the cold,
+dense abyss of this configuration also stabilizes the northern convection.
 
 \paragraph{Conclusion.} Two ingredients are needed for D-O-like cycles in pycno.nv: a
 nonlinear equation of state, which lets the sea-ice and salt-advection feedbacks
 collapse the AMOC in a cold climate, and a process that erodes the fresh northern cap
-in the off state, which allows the recovery. A linear equation of state, as used in
+in the off state, which allows the recovery. Keeping a realistic ocean state around
+the oscillations needs three more: cold AABW with a brine excess (with a surface-referenced
+EOS, so that the surface physics is not changed), a salt-conserving channel, and a
+second, ice-free sinking column that keeps a weak AMOC during stadials. A linear equation of state, as used in
 many conceptual models with T and S, removes the cold-climate sensitivity altogether.
 
 %=====================================================================
@@ -1074,6 +1288,16 @@ found in the original code are in \texttt{docs/model\_description.md}.
 %=====================================================================
 \small
 \begin{itemize}
+\item[] Adkins, J. F., McIntyre, K., \& Schrag, D. P. (2002). The salinity, temperature,
+  and $\delta^{18}$O of the glacial deep ocean. \emph{Science}, 298, 1769--1773.
+\item[] B\"ohm, E., et al.\ (2015). Strong and deep Atlantic meridional overturning
+  circulation during the last glacial cycle. \emph{Nature}, 517, 73--76.
+\item[] Henry, L. G., et al.\ (2016). North Atlantic ocean circulation and abrupt
+  climate change during the last glaciation. \emph{Science}, 353, 470--474.
+\item[] Lynch-Stieglitz, J. (2017). The Atlantic meridional overturning circulation
+  and abrupt climate change. \emph{Annu. Rev. Mar. Sci.}, 9, 83--104.
+\item[] Rahmstorf, S. (2002). Ocean circulation and climate during the past 120,000
+  years. \emph{Nature}, 419, 207--214.
 \item[] Ehlert, D., \& Levermann, A. (2014). Mechanism for potential strengthening of
   Atlantic overturning prior to collapse. \emph{Earth Syst. Dynam.}, 5, 383--397.
 \item[] Gnanadesikan, A. (1999). A simple predictive model for the structure of the

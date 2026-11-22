@@ -27,22 +27,32 @@ S_REF = 35.0  #: reference salinity for virtual salt fluxes, psu
 
 #: Coefficients of the simplified equation of state of Roquet et al. (2015), as the
 #: defaults of the NEMO S-EOS (thermobaric terms mu1, mu2 left out).
-ROQUET = dict(rho0=1026.0, a0=1.6550e-1, b0=7.6554e-1, lambda1=5.9520e-2, lambda2=7.4914e-4, nu=2.4341e-3)
+ROQUET = dict(rho0=1026.0, a0=1.6550e-1, b0=7.6554e-1, lambda1=5.9520e-2, lambda2=7.4914e-4, nu=2.4341e-3,
+              mu1=1.4970e-4, mu2=1.1090e-5)
 
 
-def _roquet_density_anomaly(T, S):
-    """rho' = -a0 (1 + lambda1 Ta/2) Ta + b0 (1 - lambda2 Sa/2) Sa - nu Ta Sa, Ta = T - 10, Sa = S - 35 (kg/m^3)."""
+def _roquet_density_anomaly(T, S, z_ref=0.0):
+    """Roquet et al. (2015) simplified EOS, kg/m^3, at depth ``z_ref`` (m, positive down):
+
+    rho' = -a0 (1 + lambda1 Ta/2 + mu1 z) Ta + b0 (1 - lambda2 Sa/2 - mu2 z) Sa - nu Ta Sa,
+    Ta = T - 10, Sa = S - 35. The mu terms are the thermobaric terms (NEMO S-EOS
+    coefficients); the T,S-independent compressibility term is omitted.
+    """
     c = ROQUET
     Ta, Sa = T - 10.0, S - 35.0
-    return -c["a0"] * (1 + 0.5 * c["lambda1"] * Ta) * Ta + c["b0"] * (1 - 0.5 * c["lambda2"] * Sa) * Sa - c["nu"] * Ta * Sa
+    return (-c["a0"] * (1 + 0.5 * c["lambda1"] * Ta + c["mu1"] * z_ref) * Ta
+            + c["b0"] * (1 - 0.5 * c["lambda2"] * Sa - c["mu2"] * z_ref) * Sa - c["nu"] * Ta * Sa)
 
 
-def buoyancy_from_ts(T, S, eos: str = "linear"):
+def buoyancy_from_ts(T, S, eos: str = "linear", reference_depth: float = 0.0):
     """Buoyancy (m/s^2) from temperature (degC) and salinity (psu). Works on numbers and arrays.
 
     ``eos="linear"``: b = g (alpha_T T - beta_S (S - S_ref)), alpha_T = 2e-4 /K.
     ``eos="roquet"``: simplified nonlinear EOS of Roquet et al. (2015, J. Phys.
-    Oceanogr., 45, 2564-2579) without thermobaricity, b = -g (rho'(T,S) - rho'(0,35)) / rho0.
+    Oceanogr., 45, 2564-2579), b = -g (rho'(T,S,z_r) - rho'(0,35,z_r)) / rho0, evaluated at a
+    fixed ``reference_depth`` z_r (m): 0 gives surface-referenced (sigma_0-like) buoyancy
+    without thermobaricity, 2000 a sigma_2-like potential buoyancy, in which cold water is
+    relatively denser (thermobaricity).
     The thermal expansion grows with temperature (cabbeling): alpha_T ~ 6.5e-5 /K at
     0 degC, 9.5e-5 at 3.5 degC and 2.4e-4 at 18 degC, so in cold water salinity
     controls the buoyancy much more than with the linear EOS. Both forms give b = 0
@@ -51,13 +61,15 @@ def buoyancy_from_ts(T, S, eos: str = "linear"):
     if eos == "linear":
         return G * (ALPHA_T * T - BETA_S * (S - S_REF))
     if eos == "roquet":
-        return -G * (_roquet_density_anomaly(T, S) - _roquet_density_anomaly(0.0, 35.0)) / ROQUET["rho0"]
+        return -G * (_roquet_density_anomaly(T, S, reference_depth)
+                     - _roquet_density_anomaly(0.0, 35.0, reference_depth)) / ROQUET["rho0"]
     raise ValueError(f"Unknown equation of state {eos!r}")
 
 
-def thermal_expansion(T, S, eos: str = "linear", dT: float = 1e-3):
+def thermal_expansion(T, S, eos: str = "linear", dT: float = 1e-3, reference_depth: float = 0.0):
     """Thermal expansion coefficient alpha_T (1/K) = (db/dT) / g of the chosen EOS."""
-    return (buoyancy_from_ts(T + dT, S, eos) - buoyancy_from_ts(T - dT, S, eos)) / (2 * dT * G)
+    return (buoyancy_from_ts(T + dT, S, eos, reference_depth)
+            - buoyancy_from_ts(T - dT, S, eos, reference_depth)) / (2 * dT * G)
 
 
 def buoyancy_from_temperature(dT: float) -> float:
@@ -102,6 +114,12 @@ class NVParameters:
     #: (constant alpha_T, beta_S) or ``'roquet'`` (simplified nonlinear EOS of Roquet
     #: et al. 2015: thermal expansion small in cold water, cabbeling).
     equation_of_state: Literal["linear", "roquet"] = "linear"
+    #: Reference depth (m, positive down) of the potential buoyancy for ``'roquet'``.
+    #: 0: surface-referenced, no thermobaricity. A deep reference (e.g. 2000 m,
+    #: sigma_2-like) includes the thermobaric terms at that depth, so cold AABW is
+    #: denser than warmer, saltier northern deep water, as in the real abyss. Buoyancy
+    #: stays a single potential quantity (convection and channel mapping unchanged).
+    eos_reference_depth: float = 0.0
 
     # ------------------------------------------------------------------
     # Vertical grid
@@ -264,6 +282,11 @@ class NVParameters:
     #: Salinity of new AABW above the box salinity - *forcing*, psu (brine rejection;
     #: channel_salt_box only). The extra salt leaves the box with the AABW.
     aabw_salinity_excess: ForcingLike = 0.0
+    #: Brine rejection that grows with global cooling (Antarctic sea-ice formation),
+    #: psu per degC of cooling: the AABW salinity excess becomes
+    #: aabw_salinity_excess + aabw_brine_per_degree * max(-global_temperature_anomaly, 0).
+    #: channel_salt_box only; the salt comes from the box, so salt is conserved.
+    aabw_brine_per_degree: float = 0.0
     #: Global surface temperature anomaly - *forcing*, degC. Added to both
     #: T_basin_surface and T_north_surface (negative = cooling), as the global
     #: cooling of Nadeau, Jansen & Gregorio (2025).
@@ -286,6 +309,35 @@ class NVParameters:
 
     # ------------------------------------------------------------------
     # Time stepping and output
+    # ------------------------------------------------------------------
+    # Optional subpolar sinking column (two-column north)
+    # ------------------------------------------------------------------
+    #: Second northern sinking region south of the sea-ice edge (Rahmstorf 2002:
+    #: "warm" mode with Nordic Seas convection, "cold" stadial mode with shallower
+    #: convection south of Iceland, "off" mode). The subpolar column sits next to the
+    #: northern (Nordic) column; each exchanges with the basin through its own
+    #: thermal-wind overturning, and the total northern overturning psi_N is their
+    #: sum. All ``*_subpolar*`` fields act like their ``*_north*`` counterparts.
+    subpolar_column: bool = False
+    subpolar_area: float = 1.0e13  #: horizontal area of the subpolar column, m^2
+    f_subpolar: float = 1.0e-4  #: Coriolis parameter of the subpolar column, 1/s
+    c_thermal_wind_subpolar: float = 1.0  #: thermal-wind factor of the subpolar overturning
+    kappa_subpolar: float = 3.0e-5  #: background diffusivity of the subpolar column, m^2/s
+    b_subpolar_surface: ForcingLike = 0.003  #: surface buoyancy (buoyancy mode) - *forcing*, m/s^2
+    tau_restore_subpolar: float = 30 * DAY  #: T (or b) restoring time of the top subpolar level, s
+    T_subpolar_surface: ForcingLike = 6.0  #: restoring temperature - *forcing*, degC (+ global anomaly)
+    S_subpolar_surface: ForcingLike = 35.0  #: restoring salinity - *forcing*, psu
+    tau_restore_S_subpolar: float = 30 * DAY
+    salt_flux_subpolar: ForcingLike = 0.0  #: surface virtual salt flux - *forcing*, psu m/s
+    freshwater_flux_subpolar: ForcingLike = 0.0  #: hosing into the subpolar column - *forcing*, m^3/s
+    subpolar_sea_ice: bool = False  #: sea-ice damping of the subpolar heat loss (same T_f, c as the north)
+    #: Two-way basin-subpolar exchange, m^3/s, and its depth scale (None = uniform)
+    subpolar_exchange: float = 0.0
+    subpolar_exchange_depth: float | None = None
+    #: Two-way exchange between the subpolar and the northern (Nordic) column, m^3/s
+    nordic_exchange: float = 0.0
+    nordic_exchange_depth: float | None = None
+
     # ------------------------------------------------------------------
     dt: float = YEAR / 12  #: time step, s (30 days)
     run_years: float = 5000.0  #: default run length, years (360-day years)

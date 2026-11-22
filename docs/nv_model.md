@@ -103,6 +103,9 @@ with a0 = 0.1655 kg m⁻³ K⁻¹, b0 = 0.76554 kg m⁻³ psu⁻¹, λ1 = 0.0595
 λ2 = 7.4914e-4 psu⁻¹, ν = 2.4341e-3 kg m⁻³ K⁻¹ psu⁻¹, rho0 = 1026 kg m⁻³. The thermal
 expansion is 6.5e-5 K⁻¹ at 0 °C, 9.9e-5 at 3.5 °C and 2.4e-4 at 18 °C (linear EOS:
 2e-4 everywhere), so in cold water salinity dominates the buoyancy.
+`eos_reference_depth` (m, default 0) evaluates the EOS, including the thermobaric
+terms −a0 μ1 z Ta and −b0 μ2 z Sa (μ1 = 1.497e-4 m⁻¹, μ2 = 1.109e-5 m⁻¹), at a fixed
+reference depth; 2000 m gives a σ₂-like potential buoyancy (α_T = 1.14e-4 K⁻¹ at 0 °C).
 
 Cooling sweep results (`examples/nv_do_sweep.py`, sea ice on, 10 kyr with noise):
 
@@ -129,6 +132,43 @@ basin and the northern column:
 A light basin next to a dense northern column drives a positive (NADW)
 overturning. Where the northern column is lighter than the basin (at depth), the
 flow reverses.
+
+**Subpolar sinking column (two-column north, `subpolar_column=True`).** Proxies show
+a weakened, shallower but active AMOC in ordinary Greenland stadials and a near
+collapse mainly in Heinrich stadials. With one northern column the AMOC falls to
+~1 Sv once that column is capped. Following Rahmstorf's (2002) three modes (warm:
+Nordic Seas convection; cold: convection south of the ice edge; off), a second,
+ice-free sinking column ("subpolar") sits next to the northern (Nordic) column:
+
+    psi_N = psi_north + psi_subpolar,
+    psi_north'' = −(c/f_N)(b_basin − b_north),
+    psi_subpolar'' = −(c_sp/f_sp)(b_basin − b_subpolar)
+
+Each column exchanges with the basin through its own cell; the basin sees their sum.
+The subpolar column has its own surface restoring (`T_subpolar_surface` = 6 °C plus
+the global anomaly, `S_subpolar_surface` = 35.0), diffusivity, optional sea ice,
+salt flux and hosing (`freshwater_flux_subpolar`, compensated like the northern
+hosing), and optional two-way exchanges with the basin (`subpolar_exchange`) and
+with the northern column (`nordic_exchange`). Results carry `psi_subpolar`,
+`T/S/b_subpolar`, `amoc_subpolar` and `amoc_north`; `psi_N` and `amoc` are the totals.
+In the D-O configuration (Roquet EOS, AABW −1.8 °C, brine 0.2 psu/°C) the restored
+spin-up gives a subpolar cell of 4.3–5.1 Sv reaching ~1350 m, shallower than the
+northern cell, for ΔT = 0 to −5 °C (total AMOC 13.5 Sv at ΔT = 0).
+Under mixed boundary conditions the subpolar column needs its own basin exchange
+(`subpolar_exchange=5e6`, `subpolar_exchange_depth=300`): without it, it caps and stays
+off, as the northern column did. With brine the spin-up must be ~8000 years (salty AABW
+fills the abyss slowly; after 3000 years the diagnosed fluxes still carry a global drift
+of 0.011–0.017 psu/kyr). With both, a 10-kyr noise sweep (`examples/nv_do_sweep.py
+... --subpolar --set subpolar_exchange=5e6 --set subpolar_exchange_depth=300 --spinup
+8000`, statistics with `examples/nv_do_twocol_stats.py`) gives stadial AMOC 4–5 Sv
+(subpolar cell) and interstadial restarts to 8–11 Sv; stadial fraction 0.02, 0.04, 0.20,
+0.86, 0.98 at ΔT = −4, −4.5, −5, −5.5, −6 °C (at −5 °C: stadials ~150, interstadials
+~580 years).
+
+**EOS reference and the oscillations.** With `eos_reference_depth` = 1000 or 2000 m
+no D-O events occur down to ΔT = −5 °C (larger thermal expansion of cold surface water).
+The D-O configuration therefore uses the surface reference and keeps AABW dense with
+brine (`aabw_brine_per_degree=0.2`).
 
 ## 2. Column equations
 
@@ -253,11 +293,29 @@ tested). New AABW salinity follows the box: S_AABW = S_c + `aabw_salinity_excess
 AABW denser, and the extra salt leaves the box with the AABW. `model.total_salt`
 gives the salt content, and the results contain `S_channel_box` and `S_aabw`.
 
-Caveats found in the first D-O runs with the box (2026-11-21): (i) with
-`equation_of_state="roquet"`, AABW at 0 °C / 34.7 psu is lighter than the northern
-deep water (~3 °C, 35.05 psu), so there is no abyssal cell (the simplified EOS has no
-thermobaricity); (ii) once an abyssal cell exists, the unrestored box salinity drifts
-up with the deep basin (~+0.1 psu/kyr), a positive AABW-salinity feedback.
+**AABW density and box equilibration.** With the surface-referenced Roquet EOS,
+AABW at 0 °C / 34.7 psu is *lighter* than the northern deep water (~3 °C,
+35.05 psu), so the D-O runs had no abyssal cell; at −1.8 °C it is denser by only
+0.07 kg/m³. The free box then has a salt–AABW feedback (a southern analogue of the
+Stommel feedback): a weaker abyssal cell exports less salt from the box, the box
+freshens, AABW becomes lighter. In cold climates (ΔT = −2.5, −3 °C), where sea ice
+keeps the northern deep water warm (1.3–2.6 °C), the abyssal cell then shuts down
+within ~1 kyr of the switch to mixed boundary conditions and the box freshens by
+~0.6 psu (`examples/nv_saltbox_equilibration.py`, no noise, 20 kyr).
+
+With `eos_reference_depth=2000` (σ₂-like potential buoyancy, thermobaric terms of
+Roquet et al. 2015 at 2000 m) AABW at −1.8 °C is denser than NADW by 0.32 kg/m³
+(JMD95: 0.30). The abyssal cell then stays at 6.1 Sv for ΔT = 0, −2.5 and −3 °C,
+and the free box is in equilibrium (≤ 0.024 psu change in 20 kyr, ≤ 0.001 psu/kyr).
+
+**Brine rejection** (`aabw_brine_per_degree`, psu/°C): the AABW salinity excess
+grows with cooling, ΔS_brine = `aabw_salinity_excess` + γ max(−ΔT, 0), standing for
+more Antarctic sea-ice formation in a colder climate. The salt comes from the box,
+so salt stays conserved. With γ = 0.1 psu/°C and the 2000 m reference the box stays
+near equilibrium (+0.07 psu in 20 kyr) and the AMOC weakens by ~0.7 Sv at −3 °C; the
+abyssal cell transport does not change (6.1 Sv), because in this model it is set by
+the channel (K_gm H/L_c − τ/ρ0 f, limitation 3): brine changes the AABW density and
+the stratification, not the abyssal transport.
 
 **Basin–north exchange.** `north_exchange` (m³/s) is a two-way exchange
 between each northern level and the same basin level, with no net overturning;

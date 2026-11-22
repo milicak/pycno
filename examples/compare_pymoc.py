@@ -102,7 +102,7 @@ class IsopycnalInflowModel(ChannelBasinModel):
     explain the difference between the two codes.
     """
 
-    def tendencies(self, psi_N, psi_S, F):
+    def tendencies(self, psi_N, psi_S, F, psi_parts=None):
         p, dz = self.p, self.grid.dz
         cB, cN = self.state["basin"]["b"], self.state["north"]["b"]
         u_south = psi_S[1:] - psi_S[:-1]

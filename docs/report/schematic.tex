@@ -1,36 +1,46 @@
-% Schematic of the channel-basin model (pycno.nv). Included by pycno_report.tex.
+% Schematic of the channel-basin model (pycno.nv) in its D-O configuration.
+% Included by pycno_report.tex. Optional components are labelled in italics.
 \begin{tikzpicture}[x=1.0cm,y=1.25cm,
     >={Stealth[length=2.6mm]},
     cell/.style={line width=1.6pt},
     lab/.style={font=\small},
-    slab/.style={font=\footnotesize}]
+    slab/.style={font=\footnotesize},
+    opt/.style={font=\footnotesize\itshape}]
 
 % ---- domain outlines -------------------------------------------------
 \fill[blue!4]   (0,0) rectangle (4,6);
-\fill[orange!6] (4,0) rectangle (12,6);
-\fill[cyan!8]   (12,0) rectangle (14.4,6);
-\draw[thick] (0,0) rectangle (14.4,6);
-\draw[dashed,thick,black!60] (4,0) -- (4,6);
-\draw[dashed,thick,black!60] (12,0) -- (12,6);
+\fill[orange!6] (4,0) rectangle (11,6);
+\fill[green!7]  (11,0) rectangle (13.2,6);
+\fill[cyan!9]   (13.2,0) rectangle (15.6,6);
+\draw[thick] (0,0) rectangle (15.6,6);
+\foreach \x in {4,11,13.2}{\draw[dashed,thick,black!60] (\x,0) -- (\x,6);}
 
 % ---- isopycnals ------------------------------------------------------
 \foreach \xo/\zb in {3.3/5.35, 2.5/4.65, 1.6/3.75, 0.7/2.55}{
-  \draw[iso,thin] (\xo,6) .. controls ($(\xo,6)!0.5!(4,\zb)+(0.25,-0.35)$) .. (4,\zb) -- (11.3,\zb);
+  \draw[iso,thin] (\xo,6) .. controls ($(\xo,6)!0.5!(4,\zb)+(0.25,-0.35)$) .. (4,\zb) -- (10.4,\zb);
 }
-\draw[iso,thin] (11.3,5.35) .. controls (11.9,5.35) .. (12.05,6);
-\draw[iso,thin] (11.3,4.65) .. controls (12.1,4.65) .. (12.3,6);
-\draw[iso,thin] (11.3,3.75) .. controls (12.4,3.75) .. (12.6,6);
-\draw[iso,thin] (11.3,2.55) -- (14.4,2.55);
+\draw[iso,thin] (10.4,5.35) .. controls (11.0,5.35) .. (11.2,6);
+\draw[iso,thin] (10.4,4.65) .. controls (11.4,4.65) .. (11.7,6);
+\draw[iso,thin] (10.4,3.75) .. controls (13.3,3.75) .. (13.6,6);
+\draw[iso,thin] (10.4,2.55) -- (15.6,2.55);
 \node[iso,slab,anchor=south west] at (4.1,2.57) {isopycnals $b(z)$};
 
-% ---- NADW cell (red) -------------------------------------------------
-\draw[cell,nadw,->] (2.6,5.85) -- (11.5,5.85);
-\draw[cell,nadw,->] (13.15,5.75) -- (13.15,3.6);
-\draw[cell,nadw]    (13.15,3.6) -- (13.15,3.25);
-\draw[cell,nadw,->] (13.0,3.25) -- (6.5,3.25);
+% ---- deep northern (Nordic) cell, red ---------------------------------
+\draw[cell,nadw,->] (2.6,5.85) -- (14.0,5.85);
+\draw[cell,nadw,->] (14.45,5.75) -- (14.45,3.6);
+\draw[cell,nadw]    (14.45,3.6) -- (14.45,3.25);
+\draw[cell,nadw,->] (14.3,3.25) -- (6.5,3.25);
 \draw[cell,nadw]    (6.5,3.25) -- (4.0,3.25);
 \draw[cell,nadw,->] (4.0,3.25) .. controls (3.0,3.4) and (2.5,4.6) .. (2.2,5.75);
-\node[nadw,font=\small\bfseries,fill=orange!6,inner sep=1pt] at (8.0,5.58) {upper (NADW) cell};
+\node[nadw,font=\small\bfseries,fill=orange!6,inner sep=1pt] at (7.6,5.58) {upper (NADW) cell};
+\node[nadw,slab,fill=orange!6,inner sep=1pt] at (7.6,3.0) {Nordic branch, deep (interstadials)};
+
+% ---- shallow subpolar cell, dark orange --------------------------------
+\draw[cell,sub,->] (12.1,5.72) -- (12.1,4.55);
+\draw[cell,sub]    (12.1,4.55) -- (12.1,4.35);
+\draw[cell,sub,->] (11.95,4.35) -- (8.6,4.35);
+\draw[cell,sub]    (8.6,4.35) -- (7.2,4.35);
+\node[sub,slab,fill=orange!6,inner sep=1pt,align=center] at (8.7,3.8) {subpolar branch, shallow\\(active also in stadials)};
 
 % ---- AABW cell (blue) ------------------------------------------------
 \draw[cell,aabw,->] (0.25,5.9) -- (0.25,0.7);
@@ -41,15 +51,19 @@
 \draw[cell,aabw]    (5.0,2.15) -- (4.0,2.15);
 \draw[cell,aabw,->] (4.0,2.15) .. controls (2.0,2.3) and (1.2,3.8) .. (0.75,5.75);
 \node[aabw,font=\small\bfseries,fill=orange!6,inner sep=1pt] at (7.0,0.62) {lower (AABW) cell};
-\node[slab,align=center,fill=blue!4,inner sep=1pt] at (1.45,1.05) {new AABW\\$b_{south}$, $T_s$, $S_s$};
+
+% ---- channel salt box and brine ----------------------------------------
+\draw[densely dashed,thick,aabw!70!black,rounded corners=3pt,fill=blue!8] (0.55,0.72) rectangle (3.85,1.95);
+\node[font=\scriptsize\itshape,align=center,aabw!60!black] at (2.2,1.33)
+  {channel salt box $S_c$\\AABW at $-1.8\,^\circ$C\\$S = S_c + \Delta S_{brine}$};
+\draw[->,very thick,aabw!70!black] (0.25,7.05) -- (0.25,6.1);
+\node[opt,aabw!60!black,anchor=south] at (0.55,7.1) {brine $\gamma\max(-\Delta T,0)$};
 
 % ---- channel surface and processes -----------------------------------
 \draw[|-|,black!60] (0.0,6.2) -- (4.0,6.2);
-\node[slab,anchor=south] at (0.0,6.25) {$b_{south}$};
-\node[slab,anchor=south] at (4.0,6.25) {$b_{north}$};
-\node[slab,anchor=south] at (2.0,6.25) {surface $b_s(y)$};
-\draw[very thick,->,black!70] (0.6,7.05) -- (3.4,7.05);
-\node[lab,anchor=south] at (2.0,7.1) {westerly wind stress $\tau$};
+\node[slab,anchor=south] at (2.2,6.25) {surface $b_s(y,t)$ \emph{(flux option)}};
+\draw[very thick,->,black!70] (1.4,7.75) -- (3.6,7.75);
+\node[lab,anchor=south] at (2.5,7.8) {westerly wind stress $\tau$};
 \node[slab,fill=blue!4,inner sep=1pt] at (3.15,5.38) {Ekman $\frac{\tau}{\rho_0|f|}$};
 \draw[decorate,decoration={snake,amplitude=0.6mm,segment length=2.2mm},->,thick,black!70]
    (3.75,4.2) -- (3.0,3.8);
@@ -58,33 +72,46 @@
 \node[slab,below] at (4,0) {$y=L_c$};
 
 % ---- basin processes -------------------------------------------------
-\foreach \x in {5.4,7.6,10.6}{\draw[->,thick,black!65] (\x,3.7) -- (\x,4.55);}
-\node[slab,fill=orange!6,inner sep=1pt] at (8.85,4.15) {$W=\psi_N-\psi_S$};
+\foreach \x in {5.0,6.2}{\draw[->,thick,black!65] (\x,3.5) -- (\x,3.95);}
+\node[slab,fill=orange!6,inner sep=1pt] at (6.05,4.9) {$W=\psi_N-\psi_S$};
 \draw[decorate,decoration={coil,aspect=0.5,segment length=1.6mm,amplitude=1.2mm},black!60,thick]
-  (10.8,0.9) -- (10.8,1.9);
-\node[slab,anchor=west] at (10.95,1.4) {$\partial_z(\kappa\,\partial_z c)$};
-\node[slab,anchor=south] at (9.3,6.05) {surface restoring to $T^*_B$, $S^*_B$ (or $b^*_B$)};
-\draw[->,thick,fw] (5.6,7.05) -- (5.6,6.05);
-\node[slab,fw!70!black,anchor=south] at (5.6,7.1) {$+S_0F/A_B$ (compensation)};
+  (10.3,0.9) -- (10.3,1.9);
+\node[slab,anchor=east] at (10.1,1.4) {$\partial_z(\kappa\,\partial_z c)$};
+\node[slab,anchor=south] at (7.5,6.05) {restoring to $T^*_B + \Delta T$; fixed salt flux};
 
-% ---- north processes -------------------------------------------------
-\draw[->,very thick,fw] (13.65,7.05) -- (13.65,6.05);
-\node[lab,fw!70!black,anchor=south] at (13.65,7.1) {hosing $F(t)$};
-\node[slab,anchor=south] at (12.75,6.05) {$T^*_N$};
+% ---- exchanges -----------------------------------------------------------
+\draw[<->,thick,purple] (10.35,5.15) -- (11.75,5.15);
+\node[opt,purple,anchor=east,fill=orange!6,inner sep=1pt] at (10.3,5.15) {$q_{sp}(z)$};
+\draw[<->,thick,purple] (10.35,4.88) .. controls (12.0,4.55) .. (13.75,4.88);
+\node[opt,purple,anchor=north,fill=green!7,inner sep=1pt] at (12.7,4.5) {$q_N(z)$};
+
+% ---- subpolar column ---------------------------------------------------
+\node[slab,anchor=south] at (12.05,6.05) {$T^*_{sp}{+}\Delta T$};
+\draw[->,thick,fw] (11.3,7.05) -- (11.3,6.05);
+\node[slab,fw!70!black,anchor=south] at (11.3,7.1) {$F_{sp}$};
+\draw[->,thick,black!65] (12.75,5.5) -- (12.75,5.05);
+\draw[<-,thick,black!65] (12.95,5.5) -- (12.95,5.05);
+
+% ---- Nordic column -----------------------------------------------------
+\fill[white,draw=black!50] (13.25,6.0) rectangle (15.55,6.18);
+\node[slab,anchor=south] at (14.3,6.2) {sea ice; $T^*_N{+}\Delta T$};
+\draw[->,very thick,fw] (15.35,7.05) -- (15.35,6.25);
+\node[lab,fw!70!black,anchor=south] at (15.2,7.1) {hosing $F_N$};
 \foreach \y in {5.1,4.4}{
-  \draw[->,thick,black!65] (13.85,\y) -- (13.85,\y-0.45);
-  \draw[<-,thick,black!65] (14.1,\y) -- (14.1,\y-0.45);
+  \draw[->,thick,black!65] (14.95,\y) -- (14.95,\y-0.45);
+  \draw[<-,thick,black!65] (15.2,\y) -- (15.2,\y-0.45);
 }
-\node[slab,rotate=90] at (14.7,4.3) {convection};
-\draw[<->,thick,purple] (11.35,5.15) -- (12.65,5.15);
-\node[slab,purple,align=center,fill=orange!6,inner sep=1pt] at (10.9,4.72) {exchange\\$q(z)\propto e^{z/d}$};
+\node[slab,rotate=90] at (15.95,4.3) {convection};
+\draw[decorate,decoration={snake,amplitude=0.5mm,segment length=2mm},thick,black!60] (13.45,5.5) -- (13.95,5.5);
+\node[slab,anchor=north] at (13.75,5.45) {noise};
 
 % ---- interface and column labels -------------------------------------
 \node[lab,fill=white,inner sep=1pt] at (4.0,-0.55) {$\psi_S(z)$};
-\node[lab,fill=white,inner sep=1pt] at (12.0,-0.55) {$\psi_N(z)$};
-\node[lab,align=center] at (2.0,-1.25) {Southern Ocean channel\\(diagnostic)};
-\node[lab,align=center] at (8.0,-1.25) {basin column $c_B(z,t)$, area $A_B$\\(prognostic)};
-\node[lab,align=center] at (13.2,-1.25) {north $c_N(z,t)$\\area $A_N$};
+\node[lab,fill=white,inner sep=1pt] at (12.6,-0.55) {$\psi_N = \psi_{north} + \psi_{sp}$};
+\node[lab,align=center] at (2.0,-1.3) {Southern Ocean channel\\(diagnostic)};
+\node[lab,align=center] at (7.5,-1.3) {basin column $c_B(z,t)$, area $A_B$};
+\node[lab,align=center] at (12.1,-1.3) {subpolar\\\emph{(optional)}};
+\node[lab,align=center] at (14.4,-1.3) {north (Nordic)\\$c_N(z,t)$};
 
 % ---- depth axis --------------------------------------------------------
 \draw[->] (-0.6,6) -- (-0.6,-0.1);
