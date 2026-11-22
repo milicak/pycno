@@ -335,12 +335,26 @@ window ~0.5 °C colder (stadial fraction 0.05, 0.13, 0.35, 0.77, 0.93, 0.97 at
 ΔT = −5 … −6.25 °C, 3 seeds × 20 kyr).
 
 **Upper-cell return with the box salinity** (`channel_box_upper_return`, default
-off): channel water entering the basin carries S_c instead of the basin salinity
+on): channel water entering the basin carries S_c instead of the basin salinity
 at that level (upwelled deep water returns north as fresher intermediate/mode
 water). S_c then enters the box budget through the upper cell too, which gives
 the box a restoring feedback with time scale ~V_c/ψ_upper (a 0.3 psu perturbation
 decays to 0.05 psu in 500 yr even with the AABW entering only at mid depth).
 Salinity only: T still follows the basin isopycnals.
+In noisy two-column D-O runs (seed 0, 20 kyr) it removes the box drift entirely
+(|ΔS_box| < 0.005 psu, basin 0.001 psu, without `tau_relax_S_channel`), whereas
+the free box drifts by +0.5 psu and the 1000-yr restoring still allows +0.1 psu.
+It also makes the Nordic cell more robust: at ΔT = −5.5 … −6 °C it stays near
+4 Sv with short dips instead of long collapses, so the D-O window moves to
+colder ΔT. The noise-free means hardly change (Nordic cell +0.05 Sv). It is the
+default; `tau_relax_S_channel` is kept but off.
+
+**Ocean freezing point** (`ocean_freezing_point`, −1.8 °C): the ocean temperature
+of every column is floored at the freezing point after each step. The restoring
+targets are not floored, since they act as an effective atmospheric temperature
+(2 °C + ΔT + noise ≈ −3.5 °C at ΔT = −5.5 °C); flooring the target removes most
+of the noise and with it the D-O variability. In the D-O runs the ocean never
+gets colder than about −1.55 °C, so the floor is inactive there.
 
 **Basin–north exchange.** `north_exchange` (m³/s) is a two-way exchange
 between each northern level and the same basin level, with no net overturning;

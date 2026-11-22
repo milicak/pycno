@@ -291,7 +291,8 @@ class NVParameters:
     #: returns north as fresher intermediate/mode water. This ties S_c to the upper
     #: cell, so the box has a restoring feedback even with the abyssal cell off.
     #: channel_salt_box only; salinity only (T still follows the basin isopycnals).
-    channel_box_upper_return: bool = False
+    #: Default since it removes the box drift in the noisy D-O runs.
+    channel_box_upper_return: bool = True
     #: Surface salt flux into the channel box - *forcing*, psu m^3/s (positive = saltier)
     salt_flux_channel: ForcingLike = 0.0
     #: Salinity of new AABW above the box salinity - *forcing*, psu (brine rejection;
@@ -314,6 +315,11 @@ class NVParameters:
     #: c = mu/V0 = 0.3e11/5e12 = 0.006 K^-4 and T_f = 3.5 degC.
     north_sea_ice: bool = False
     sea_ice_freezing_temperature: float = 3.5  #: T_f, degC
+    #: Freezing point of sea water, degC: floor of the ocean temperature of every
+    #: column, applied after each step (sea ice forms instead of supercooled water).
+    #: The restoring targets are not floored: they act as an effective atmospheric
+    #: temperature, which can be far below freezing. ``None``: no floor.
+    ocean_freezing_point: float | None = -1.8
     sea_ice_coefficient: float = 0.006  #: c = mu_ice/V0, K^-4
 
     # ------------------------------------------------------------------

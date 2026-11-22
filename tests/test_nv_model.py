@@ -322,6 +322,18 @@ class TSMode(unittest.TestCase):
         self.assertEqual(out[0], 7e6)  # denser than the basin: deepest interior face
         self.assertEqual(out[1], 1e6)  # lighter than the basin: top interior face
 
+    def test_freezing_point_floor(self):
+        """The ocean temperature is floored at the freezing point; the restoring target is not."""
+        p = NVParameters(tracers="ts", global_temperature_anomaly=-12.0, north_sea_ice=False, run_years=20)
+        m = ChannelBasinModel(p)
+        F = m.forcing(0.0)
+        self.assertLess(m._restoring("north", "T", F)[0], -1.8)  # target left alone
+        m.run()
+        self.assertGreaterEqual(m.state["north"]["T"].min(), -1.8)
+        m = ChannelBasinModel(p.copy(ocean_freezing_point=None))
+        m.run()
+        self.assertLess(m.state["north"]["T"].min(), -1.8)
+
     def test_convective_adjustment_ts_cabbeling(self):
         """With the Roquet EOS one pass can leave cabbeling instabilities; the iterated version cannot."""
         from pycno.nv import buoyancy_from_ts
@@ -450,7 +462,8 @@ class TSMode(unittest.TestCase):
         d_return = abs(m2.S_channel - m.S_channel)
         self.assertLess(d_return, 0.1)
         # without the upper return it decays only through the AABW
-        m = ChannelBasinModel(NVParameters(tracers="ts", channel_salt_box=True, T_channel_south=10.0))
+        m = ChannelBasinModel(NVParameters(tracers="ts", channel_salt_box=True, T_channel_south=10.0,
+                                           channel_box_upper_return=False))
         m.run(50)
         m.switch_to_mixed_boundary_conditions()
         m2 = copy.deepcopy(m)

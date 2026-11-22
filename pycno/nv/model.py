@@ -448,6 +448,9 @@ class ChannelBasinModel:
             if p.tracers == "buoyancy":
                 c["b"] = convective_adjustment(c["b"])
             else:
+                if p.ocean_freezing_point is not None:
+                    # sea water cannot cool below freezing (sea ice forms instead)
+                    c["T"] = np.maximum(c["T"], p.ocean_freezing_point)
                 # iterated: with the nonlinear EOS a mixed block can be denser than the
                 # linear mean of b (cabbeling), see convective_adjustment_ts
                 _, c["T"], c["S"] = convective_adjustment_ts(c["T"], c["S"], self.buoyancy_ts)
