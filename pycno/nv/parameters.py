@@ -13,6 +13,7 @@ Every field marked *forcing* can be a number or a function of time in years
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from typing import Callable, Literal
 
@@ -277,6 +278,20 @@ class NVParameters:
     #: Volume of the channel salt box V_c, m^3. ``None``: channel_width * channel_length * H.
     channel_box_volume: float | None = None
     tau_restore_S_channel: float = 30 * DAY  #: restoring time of the box salinity, s
+    #: Weak restoring of the box salinity kept under mixed boundary conditions, s
+    #: (``inf``: fully free box). switch_to_mixed_boundary_conditions keeps the box
+    #: relaxing towards its spin-up salinity on this time scale; the salt it adds or
+    #: removes is taken from / returned to the basin surface, so salt is conserved.
+    #: Stands for the unresolved Southern Ocean salt exchange (sea-ice export, shelf
+    #: and gyre processes) that keeps the box from drifting on multi-kyr scales.
+    tau_relax_S_channel: float = math.inf
+    #: Channel water that enters the basin (psi_S inflow, upper cell and any level
+    #: other than the AABW entry) carries the box salinity S_c instead of the basin
+    #: salinity at that level: upwelled deep water is mixed in the Southern Ocean and
+    #: returns north as fresher intermediate/mode water. This ties S_c to the upper
+    #: cell, so the box has a restoring feedback even with the abyssal cell off.
+    #: channel_salt_box only; salinity only (T still follows the basin isopycnals).
+    channel_box_upper_return: bool = False
     #: Surface salt flux into the channel box - *forcing*, psu m^3/s (positive = saltier)
     salt_flux_channel: ForcingLike = 0.0
     #: Salinity of new AABW above the box salinity - *forcing*, psu (brine rejection;

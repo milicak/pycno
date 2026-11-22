@@ -193,7 +193,11 @@ For each column, with area A and cell thickness Δz:
 - The top cell of each column is relaxed to its surface buoyancy with timescale
   `tau_restore_*`. The northern column can also get a surface buoyancy flux `B_N`.
 - After each step, convective adjustment mixes unstable regions until the column
-  is stable. This conserves buoyancy.
+  is stable. This conserves buoyancy. In T/S mode T and S are mixed over the
+  unstable blocks; with the nonlinear (Roquet) EOS the mixed water can be denser
+  than the mean buoyancy (cabbeling), so the adjustment is repeated with the
+  buoyancy recomputed from the mixed T and S until the column is stable
+  (`convective_adjustment_ts`).
 
 Time stepping: explicit upwind advection, then implicit (backward Euler)
 diffusion and restoring, then convective adjustment. Δt = 30 days. A warning
@@ -297,8 +301,12 @@ gives the salt content, and the results contain `S_channel_box` and `S_aabw`.
 AABW at 0 °C / 34.7 psu is *lighter* than the northern deep water (~3 °C,
 35.05 psu), so the D-O runs had no abyssal cell; at −1.8 °C it is denser by only
 0.07 kg/m³. The free box then has a salt–AABW feedback (a southern analogue of the
-Stommel feedback): a weaker abyssal cell exports less salt from the box, the box
-freshens, AABW becomes lighter. In cold climates (ΔT = −2.5, −3 °C), where sea ice
+Stommel feedback): the abyssal cell takes salty deep water (CDW) from the basin into
+the box and returns fresher AABW, so it is a net salt source for the box
+(ψ_AABW (S_CDW − S_AABW) > 0); a weaker abyssal cell supplies less salt, the box
+freshens, AABW becomes lighter. Upper-cell water enters and leaves the basin with
+basin salinities, so S_c enters the box budget only through the AABW: with the
+abyssal cell off, nothing restores S_c and it drifts. In cold climates (ΔT = −2.5, −3 °C), where sea ice
 keeps the northern deep water warm (1.3–2.6 °C), the abyssal cell then shuts down
 within ~1 kyr of the switch to mixed boundary conditions and the box freshens by
 ~0.6 psu (`examples/nv_saltbox_equilibration.py`, no noise, 20 kyr).
@@ -316,6 +324,23 @@ near equilibrium (+0.07 psu in 20 kyr) and the AMOC weakens by ~0.7 Sv at −3 �
 abyssal cell transport does not change (6.1 Sv), because in this model it is set by
 the channel (K_gm H/L_c − τ/ρ0 f, limitation 3): brine changes the AABW density and
 the stratification, not the abyssal transport.
+
+**Weak box restoring** (`tau_relax_S_channel`, s; default `inf`): under mixed
+boundary conditions the box is relaxed towards its salinity at the switch on this
+time scale; the salt is taken from or returned to the basin surface, so salt stays
+conserved. It stands for unresolved Southern Ocean salt exchange. In the
+two-column D-O runs the free box drifts (+0.5 psu in 20 kyr, basin −0.08 psu) and
+the D-O window moves with it; τ = 1000 yr keeps the drift ≤ 0.11 psu and moves the
+window ~0.5 °C colder (stadial fraction 0.05, 0.13, 0.35, 0.77, 0.93, 0.97 at
+ΔT = −5 … −6.25 °C, 3 seeds × 20 kyr).
+
+**Upper-cell return with the box salinity** (`channel_box_upper_return`, default
+off): channel water entering the basin carries S_c instead of the basin salinity
+at that level (upwelled deep water returns north as fresher intermediate/mode
+water). S_c then enters the box budget through the upper cell too, which gives
+the box a restoring feedback with time scale ~V_c/ψ_upper (a 0.3 psu perturbation
+decays to 0.05 psu in 500 yr even with the AABW entering only at mid depth).
+Salinity only: T still follows the basin isopycnals.
 
 **Basin–north exchange.** `north_exchange` (m³/s) is a two-way exchange
 between each northern level and the same basin level, with no net overturning;

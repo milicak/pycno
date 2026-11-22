@@ -190,3 +190,23 @@ def convective_adjustment(b: np.ndarray, *tracers: np.ndarray):
     if not tracers:
         return b_new
     return (b_new, *(mix_blocks(t, sizes) for t in tracers))
+
+
+def convective_adjustment_ts(T: np.ndarray, S: np.ndarray, buoyancy, max_iter: int = 100):
+    """Convective adjustment of T and S with a nonlinear equation of state.
+
+    :func:`convective_adjustment` finds the mixed blocks from the linear mean of
+    ``b``. With a nonlinear equation of state, mixing T and S gives a block that
+    can be denser than that mean (cabbeling), and so denser than the cell below
+    it. This repeats the adjustment with the buoyancy recomputed from the mixed
+    T and S (``buoyancy(T, S)``) until the column is stable. Each pass only
+    merges blocks, so it ends after at most ``len(T)`` passes. Conserves T and S.
+
+    Returns ``(b, T, S)``.
+    """
+    for _ in range(max_iter):
+        b = buoyancy(T, S)
+        if not np.any(np.diff(b) > 0.0):
+            return b, T, S
+        _, T, S = convective_adjustment(b, T, S)
+    return buoyancy(T, S), T, S

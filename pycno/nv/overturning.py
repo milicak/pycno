@@ -140,8 +140,11 @@ def outcrop_transport(grid: Grid, b_basin: np.ndarray, psi_S: np.ndarray, b_surf
     densest basin water carries the AABW transport, the lightest carries the
     transport of the top interior face.
     """
-    b_f = grid.centres_to_faces(b_basin)[1:-1]
-    psi = psi_S[1:-1]
+    # bottom-to-top, so that a stable sort keeps tied faces (mixed layers) in depth
+    # order: the clamped ends are then the deepest face of an abyssal mixed layer
+    # and the top face of a surface mixed layer
+    b_f = grid.centres_to_faces(b_basin)[1:-1][::-1]
+    psi = psi_S[1:-1][::-1]
     order = np.argsort(b_f, kind="stable")
     return np.interp(b_surface, b_f[order], psi[order])
 

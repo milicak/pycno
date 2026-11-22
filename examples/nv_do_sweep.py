@@ -1,7 +1,7 @@
 """
 Global-cooling sweep with northern sea ice: does pycno.nv show a D-O window?
 
-    python examples/nv_do_sweep.py [OUTPUT_DIR] [NOISE_FACTOR] [EOS] [DT1,DT2,...] [EXCHANGE_SV,DEPTH_M] [SEED] [--salt-box] [--flux-surface] [--years N] [--aabw-T T] [--eos-ref Z] [--brine B] [--subpolar] [--set NAME=VALUE ...] [--spinup N]
+    python examples/nv_do_sweep.py [OUTPUT_DIR] [NOISE_FACTOR] [EOS] [DT1,DT2,...] [EXCHANGE_SV,DEPTH_M] [SEED] [--salt-box] [--flux-surface] [--years N] [--aabw-T T] [--eos-ref Z] [--brine B] [--subpolar] [--set NAME=VALUE ...] [--spinup N] [--procs N]
 
 Following Nadeau, Jansen & Gregorio (2025): the global surface temperature is
 lowered by Delta T (basin and northern targets together), the northern heat loss is
@@ -29,7 +29,8 @@ subpolar sinking column (two-column north, ``subpolar_column=True``), and each
 ``--set NAME=VALUE`` sets any other NVParameters field (number, or ``None``;
 transports in m^3/s, e.g. ``--set subpolar_exchange=5e6``). ``--spinup N`` sets the
 length of the restored spin-up (default 3000 years; use a longer one with brine,
-whose salty AABW takes several thousand years to fill the abyss).
+whose salty AABW takes several thousand years to fill the abyss). ``--procs N`` sets
+the number of worker processes (default 5, leaving a core free).
 
 Writes ``do_dT<value>.npz`` and ``fig_do_sweep.png``.
 """
@@ -64,6 +65,11 @@ def params(dT, eos="linear", exchange=(0.0, None), salt_box=False, flux_surface=
                         aabw_brine_per_degree=brine, subpolar_column=subpolar)
 
 
+def noise_seed(dT, seed):
+    """Noise seed of one case (kept from the original runs for reproducibility)."""
+    return int(10 * abs(dT)) + 1 + 1000 * seed
+
+
 def run_case(args):
     dT, outdir, factor, eos, exchange, seed, salt_box, flux_surface, years, aabw_T, eos_ref, brine, subpolar, extra, spinup = args
     t0 = time.time()
@@ -71,8 +77,10 @@ def run_case(args):
     spin = m.run(spinup)
     m.switch_to_mixed_boundary_conditions()
     std = factor * 4.5e-4 * (0.23 + abs(dT)) / (G * thermal_expansion(3.0, 35.0, eos, reference_depth=eos_ref))
-    m.p = m.p.copy(T_north_surface=Constant(2.0) + RedNoise(std=std, tau=15, seed=int(10 * abs(dT)) + 1 + 1000 * seed,
-                                                             length_years=years + 10000))
+    base = m.p.T_north_surface  # Constant(2.0), or a --set T_north_surface=... value
+    base = Constant(base) if isinstance(base, (int, float)) else base
+    m.p = m.p.copy(T_north_surface=base + RedNoise(std=std, tau=15, seed=noise_seed(dT, seed),
+                                                   length_years=spinup + years + 100))
     res = spin.concatenate(m.run(years))
     res.save(Path(outdir) / f"do_dT{dT:+.2f}.npz")
     return dT, std, time.time() - t0
@@ -105,9 +113,13 @@ if __name__ == "__main__":
             key, value = sys.argv[i + 1].split("=")
             extra[key] = None if value == "None" else float(value)
     spinup = float(sys.argv[sys.argv.index("--spinup") + 1]) if "--spinup" in sys.argv else 3000.0
+    seeds = [noise_seed(c, seed) for c in COOLING]
+    if len(set(seeds)) < len(seeds):
+        sys.exit("Delta T values closer than 0.1 degC share a noise seed (int(10 |dT|)); run them separately with another SEED")
     outdir.mkdir(parents=True, exist_ok=True)
     if "--plot-only" not in sys.argv:
-        with Pool(min(len(COOLING), 7)) as pool:
+        procs = int(sys.argv[sys.argv.index("--procs") + 1]) if "--procs" in sys.argv else 5
+        with Pool(min(len(COOLING), procs)) as pool:
             for dT, std, dt in pool.imap_unordered(run_case, [(c, str(outdir), factor, eos, exchange, seed, salt_box, flux_surface, years, aabw_T, eos_ref, brine, subpolar, extra, spinup) for c in COOLING]):
                 print(f"dT {dT:+.1f}: noise std {std:.2f} C ({dt:.0f} s)", flush=True)
 
@@ -119,7 +131,10 @@ if __name__ == "__main__":
     for a, (c, r) in zip(axs, runs.items()):
         m = r.time >= spinup
         amoc = r.amoc[m] / SV
-        down, up = count_transitions(amoc, on_above=8, off_below=3)
+        if r.psi_subpolar is not None:  # two-column north: transitions of the Nordic cell
+            down, up = count_transitions(r.amoc_north[m] / SV, on_above=5, off_below=2)
+        else:
+            down, up = count_transitions(amoc, on_above=8, off_below=3)
         Ttop = r.T_north[m, 0]
         a.plot(r.time[m], amoc, color="tab:red", lw=0.8)
         if r.psi_subpolar is not None:
@@ -127,12 +142,12 @@ if __name__ == "__main__":
         a.set_ylabel("AMOC (Sv)", fontsize=8)
         a2 = a.twinx()
         a2.plot(r.time[m], Ttop, color="tab:blue", lw=0.5, alpha=0.6)
-        a2.axhline(NVParameters().sea_ice_freezing_temperature, color="tab:blue", lw=0.6, ls=":")
+        a2.axhline(NVParameters().copy(**extra).sea_ice_freezing_temperature, color="tab:blue", lw=0.6, ls=":")
         a2.set_ylabel("$T_N$ (°C)", fontsize=8, color="tab:blue")
         a.set_title(f"$\\Delta T$ = {c:+.1f} °C: {down} collapses, {up} recoveries", loc="left", fontsize=9)
         Smean = r.S_basin[m].mean(axis=1)
-        print(f"{c:+5.1f} {amoc.mean():9.2f} {amoc.min():6.2f} {amoc.max():6.2f} {Ttop.mean():8.2f} "
-              f"{ice_factor(Ttop).mean():6.2f} {down:8d} {up:8d} {Smean[-1] - Smean[0]:+6.3f}")
+        print(f"{c:+5.2f} {amoc.mean():9.2f} {amoc.min():6.2f} {amoc.max():6.2f} {Ttop.mean():8.2f} "
+              f"{ice_factor(Ttop, NVParameters().copy(**extra)).mean():6.2f} {down:8d} {up:8d} {Smean[-1] - Smean[0]:+6.3f}")
     axs[-1].set_xlabel("time (years)")
     fig.suptitle(f"pycno.nv with northern sea ice, {eos} EOS: global-cooling sweep (red: AMOC, grey: subpolar cell, blue: northern surface T)",
                  x=0.01, ha="left", fontsize=11)

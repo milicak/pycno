@@ -56,7 +56,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .column import Grid, advective_tendency, convective_adjustment, implicit_mixing
+from .column import Grid, advective_tendency, convective_adjustment, convective_adjustment_ts, implicit_mixing
 from .forcing import evaluate
 from .overturning import (
     ThermalWind,
@@ -128,6 +128,8 @@ class ChannelBasinModel:
                                    else p.channel_width * p.channel_length * p.H)
         self._channel_salt_to_basin = 0.0  # psu m^3/s, set by tendencies()
         self._channel_restoring_flux = None
+        self._channel_relax_flux = 0.0  # compensated box relaxation, psu m^3/s (set by tendencies)
+        self._channel_relax_target = None  # set by switch_to_mixed_boundary_conditions
 
         # Initial state: exponential basin profiles between the AABW and the
         # surface values; well-mixed northern column.
@@ -362,6 +364,8 @@ class ChannelBasinModel:
                 c_in_south = np.clip(cB, F["b_channel_south"], F["b_channel_north"])
             else:
                 c_in_south = cB.copy()
+            if name == "S" and self.S_channel is not None and p.channel_box_upper_return:
+                c_in_south[:] = self.S_channel  # channel inflow leaves the box with S_c
             if aabw_inflow:
                 c_in_south[k_aabw] = aabw_value[name]
             lateral = [(u_south, c_in_south)] + [(links[c][0], self.state[c][name]) for c in psi_parts]
@@ -387,6 +391,15 @@ class ChannelBasinModel:
                 if p.compensate_hosing:
                     tend["basin"]["S"][0] += S_REF * F[f"freshwater_flux_{c}"] / p.basin_area / dz
             tend["basin"]["S"][0] += F["salt_flux_basin"] / dz
+            # compensated weak relaxation of the channel salt box (mixed BCs)
+            self._channel_relax_flux = 0.0
+            if (self.S_channel is not None and self._channel_relax_target is not None
+                    and not math.isinf(p.tau_relax_S_channel)):
+                if p.tau_relax_S_channel < 10 * p.dt:
+                    raise ValueError("tau_relax_S_channel must be at least 10 time steps (explicit relaxation)")
+                self._channel_relax_flux = (self.channel_box_volume * (self._channel_relax_target - self.S_channel)
+                                            / p.tau_relax_S_channel)
+                tend["basin"]["S"][0] -= self._channel_relax_flux / p.basin_area / dz
         return tend
 
     def _check_cfl(self, W_basin, u_south, links):
@@ -435,7 +448,9 @@ class ChannelBasinModel:
             if p.tracers == "buoyancy":
                 c["b"] = convective_adjustment(c["b"])
             else:
-                _, c["T"], c["S"] = convective_adjustment(self.buoyancy_ts(c["T"], c["S"]), c["T"], c["S"])
+                # iterated: with the nonlinear EOS a mixed block can be denser than the
+                # linear mean of b (cabbeling), see convective_adjustment_ts
+                _, c["T"], c["S"] = convective_adjustment_ts(c["T"], c["S"], self.buoyancy_ts)
         if self.S_channel is not None:
             self._step_channel_salt(F)
         if self.b_channel is not None:
@@ -451,7 +466,7 @@ class ChannelBasinModel:
     def _step_channel_salt(self, F):
         """Channel salt box: V_c dS_c/dt = -(salt into the basin) + salt flux + restoring (implicit)."""
         p, V = self.p, self.channel_box_volume
-        S = self.S_channel + p.dt * (F["salt_flux_channel"] - self._channel_salt_to_basin) / V
+        S = self.S_channel + p.dt * (F["salt_flux_channel"] - self._channel_salt_to_basin + self._channel_relax_flux) / V
         tau = p.tau_restore_S_channel
         if math.isinf(tau):
             self._channel_restoring_flux = 0.0
@@ -524,6 +539,9 @@ class ChannelBasinModel:
             raise ValueError("salt_flux_basin/north/channel/subpolar must be numbers to switch boundary conditions")
         if "channel" in flux:
             p = p.copy(salt_flux_channel=p.salt_flux_channel + flux["channel"], tau_restore_S_channel=math.inf)
+            # target of the optional weak relaxation (tau_relax_S_channel), which may
+            # also be switched on later through m.p
+            self._channel_relax_target = self.S_channel
         if "subpolar" in flux:
             p = p.copy(salt_flux_subpolar=p.salt_flux_subpolar + flux["subpolar"], tau_restore_S_subpolar=math.inf)
         self.p = p.copy(

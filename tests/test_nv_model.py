@@ -284,10 +284,6 @@ class CoupledModel(unittest.TestCase):
         self.assertLess(m.run(300).amoc[-1], base)
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TSMode(unittest.TestCase):
     """T/S mode: consistency with buoyancy mode, mixed BCs and hosing."""
 
@@ -313,6 +309,41 @@ class TSMode(unittest.TestCase):
         np.testing.assert_allclose(b, buoyancy_from_ts(T2, S2), atol=1e-15)
         self.assertAlmostEqual(T2.sum(), T.sum(), places=10)
         self.assertAlmostEqual(S2.sum(), S.sum(), places=10)
+
+    def test_outcrop_transport_mixed_layers(self):
+        """Ties (mixed layers) at either end clamp to the deepest abyssal / top interior face."""
+        from pycno.nv.overturning import outcrop_transport
+
+        g = Grid(H=4000.0, nz=8)
+        b = np.array([0.02, 0.02, 0.02, 0.01, 0.005, 0.001, 0.001, 0.001])  # surface and abyssal mixed layers
+        psi = np.zeros(9)
+        psi[1:-1] = np.arange(1, 8) * 1e6  # interior faces 1..7, top to bottom
+        out = outcrop_transport(g, b, psi, np.array([-1.0, 1.0]))
+        self.assertEqual(out[0], 7e6)  # denser than the basin: deepest interior face
+        self.assertEqual(out[1], 1e6)  # lighter than the basin: top interior face
+
+    def test_convective_adjustment_ts_cabbeling(self):
+        """With the Roquet EOS one pass can leave cabbeling instabilities; the iterated version cannot."""
+        from pycno.nv import buoyancy_from_ts
+        from pycno.nv.column import convective_adjustment_ts
+
+        def b(T, S):
+            return buoyancy_from_ts(T, S, "roquet")
+
+        rng = np.random.default_rng(0)
+        left = 0
+        for _ in range(200):
+            z = np.arange(20)
+            T = 2 + 1.5 * np.exp(-z / 5) + rng.normal(0, 0.05, 20)
+            S = 34.95 + 0.1 * np.exp(-z / 5)
+            T[0], S[0] = rng.uniform(-1.9, 1), rng.uniform(34.7, 35.1)
+            _, T1, S1 = convective_adjustment(b(T, S), T, S)
+            left += np.any(np.diff(b(T1, S1)) > 0)
+            b2, T2, S2 = convective_adjustment_ts(T, S, b)
+            self.assertFalse(np.any(np.diff(b2) > 0))
+            self.assertAlmostEqual(T2.sum(), T.sum(), places=10)
+            self.assertAlmostEqual(S2.sum(), S.sum(), places=10)
+        self.assertGreater(left, 0)  # the single pass does leave instabilities
 
     def test_mixed_boundary_conditions_keep_steady_state(self):
         import copy
@@ -361,6 +392,72 @@ class TSMode(unittest.TestCase):
         rate = p.salt_flux_basin * p.basin_area + p.salt_flux_north * p.north_area + p.salt_flux_channel
         volume = (p.basin_area + p.north_area) * p.H
         self.assertAlmostEqual((m.total_salt - s0 - rate * 50 * YEAR) / volume, 0.0, places=9)
+
+    def test_channel_box_relaxation_conserves_salt(self):
+        """The weak box relaxation under mixed BCs pulls S_c back and is compensated in the basin."""
+        from pycno.nv.parameters import YEAR
+
+        m = ChannelBasinModel(NVParameters(tracers="ts", channel_salt_box=True, tau_relax_S_channel=20 * YEAR))
+        m.run(50)
+        m.switch_to_mixed_boundary_conditions()
+        target = m.S_channel
+        m.S_channel += 0.2  # perturb the box
+        p = m.p
+        s0 = m.total_salt
+        m.run(50)
+        rate = p.salt_flux_basin * p.basin_area + p.salt_flux_north * p.north_area + p.salt_flux_channel
+        volume = (p.basin_area + p.north_area) * p.H
+        self.assertAlmostEqual((m.total_salt - s0 - rate * 50 * YEAR) / volume, 0.0, places=9)
+        self.assertLess(abs(m.S_channel - target), 0.05)
+        # relaxation switched on only after the switch also works
+        m = ChannelBasinModel(NVParameters(tracers="ts", channel_salt_box=True))
+        m.run(50)
+        m.switch_to_mixed_boundary_conditions()
+        target = m.S_channel
+        m.p = m.p.copy(tau_relax_S_channel=20 * YEAR)
+        m.S_channel += 0.2
+        m.run(50)
+        self.assertLess(abs(m.S_channel - target), 0.05)
+        m.p = m.p.copy(tau_relax_S_channel=m.p.dt)
+        with self.assertRaises(ValueError):
+            m.run(1)
+
+    def test_channel_box_upper_return(self):
+        """Upper-cell inflow with the box salinity: salt conserved, and S_c is restored without AABW."""
+        from pycno.nv.parameters import YEAR
+
+        base = NVParameters(tracers="ts", channel_salt_box=True, channel_box_upper_return=True)
+        m = ChannelBasinModel(base)
+        m.run(50)
+        m.switch_to_mixed_boundary_conditions()
+        p = m.p
+        s0 = m.total_salt
+        m.run(50)
+        rate = p.salt_flux_basin * p.basin_area + p.salt_flux_north * p.north_area + p.salt_flux_channel
+        volume = (p.basin_area + p.north_area) * p.H
+        self.assertAlmostEqual((m.total_salt - s0 - rate * 50 * YEAR) / volume, 0.0, places=9)
+        # a box perturbation decays much faster with the upper return (light AABW, which
+        # enters only at mid depth): twin runs, one with S_c + 0.3 psu
+        import copy
+
+        m = ChannelBasinModel(base.copy(T_channel_south=10.0))
+        m.run(50)
+        m.switch_to_mixed_boundary_conditions()
+        m2 = copy.deepcopy(m)
+        m2.S_channel += 0.3
+        m.run(500)
+        m2.run(500)
+        d_return = abs(m2.S_channel - m.S_channel)
+        self.assertLess(d_return, 0.1)
+        # without the upper return it decays only through the AABW
+        m = ChannelBasinModel(NVParameters(tracers="ts", channel_salt_box=True, T_channel_south=10.0))
+        m.run(50)
+        m.switch_to_mixed_boundary_conditions()
+        m2 = copy.deepcopy(m)
+        m2.S_channel += 0.3
+        m.run(500)
+        m2.run(500)
+        self.assertGreater(abs(m2.S_channel - m.S_channel), 2 * d_return)
 
     def test_channel_salt_box_sets_aabw(self):
         """New AABW salinity = box salinity + excess; brine makes AABW denser and the abyssal cell stronger."""
@@ -420,3 +517,7 @@ class TSMode(unittest.TestCase):
         np.testing.assert_array_equal(r.psi_N, self.spinup.psi_N)
         np.testing.assert_array_equal(r.S_north, self.spinup.S_north)
         np.testing.assert_array_equal(r.tau, self.spinup.tau)
+
+
+if __name__ == "__main__":
+    unittest.main()
