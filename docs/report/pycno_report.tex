@@ -48,8 +48,14 @@ a window of Dansgaard--Oeschger-like collapse--recovery events. The D-O configur
 further adds a salt-conserving channel salt box, cold AABW whose salinity grows with
 cooling (brine rejection), a prognostic channel surface and a second, ice-free
 subpolar sinking column. The latter keeps a weak, shallow AMOC of 4--5\,Sv during
-stadials, while abrupt restarts of the Nordic Seas convection give interstadials of
-8--11\,Sv.
+stadials, while abrupt restarts of the Nordic Seas convection give stronger
+interstadials. With the channel salinity carried by the upper-cell return flow, the box
+and basin salinity no longer drift, and the baseline D-O window lies at
+$\Delta T = -6$ to $-7.25\,^\circ$C. Following NJG25, the interstadials become shorter as
+the climate cools. At the reference cooling $\Delta T = -6.5\,^\circ$C and with the
+surface freshwater fluxes held fixed, stronger Southern Ocean winds or weaker eddies make
+the system steadily more interstadial, and lengthen the interstadials from decades to
+more than 1000 years.
 \end{abstract}
 
 \tableofcontents
@@ -206,6 +212,7 @@ Code name & Value & Meaning \\
 \texttt{global\_temperature\_anomaly} & $\Delta T$ & cooling of $T^*_B$, $T^*_N$, $T^*_{sp}$\\
 \texttt{T\_channel\_south} & $-1.8\,^\circ$C & new AABW at the freezing point\\
 \texttt{channel\_salt\_box} & on & prognostic, salt-conserving channel salinity $S_c$\\
+\texttt{channel\_box\_upper\_return} & on (default) & channel inflow to the basin carries $S_c$ (Section~\ref{sec:upper_return})\\
 \texttt{aabw\_brine\_per\_degree} & 0.2\,psu\,K$^{-1}$ & $S_{AABW} = S_c + 0.2\max(-\Delta T, 0)$\\
 \texttt{channel\_surface} & \texttt{"flux"} & prognostic channel surface buoyancy\\
 \texttt{north\_exchange}, \texttt{\_depth} & 5\,Sv, 300\,m & basin--north exchange $q_N$\\
@@ -422,7 +429,12 @@ q(z) = Q\,\frac{e^{z/d}}{\sum_k e^{z_k/d}}
 
 \paragraph{Convection.} After each step, statically unstable parts of each column
 ($\partial_z b < 0$) are mixed until the column is stable. In T/S mode the unstable
-regions are found from $b$, and $T$ and $S$ are mixed over the same blocks.
+regions are found from $b$, and $T$ and $S$ are mixed over the same blocks. With the
+nonlinear EOS the mixed water can be denser than the mean of the original buoyancies
+(cabbeling), so the column can still be unstable after one pass; the adjustment is
+repeated with $b$ recomputed from the mixed $T$ and $S$ until the column is stable
+(\texttt{convective\_adjustment\_ts}). Optionally the ocean temperature is floored at
+the freezing point after each step (\texttt{ocean\_freezing\_point}, Section~\ref{sec:baseline}).
 
 \subsection{Forcing}
 
@@ -470,7 +482,8 @@ difference of $\psi$ across the cell.}
 \item \textbf{Convective adjustment} uses the pool-adjacent-violators algorithm.
   Adjacent cells are merged into blocks until the block means of $b$ are monotonic
   with depth. This is the unique conservative adjustment that leaves the column
-  stable, and it needs no iterations.
+  stable, and for a linear EOS it needs no iterations. With the nonlinear EOS it is
+  iterated on the recomputed buoyancy (cabbeling, see Convection above).
 \item \textbf{Conservation.} Without the channel and surface forcing,
   $A_B\sum_k c_{B,k} + A_N\sum_k c_{N,k}$ is conserved to round-off. This holds with
   and without exchange, and is tested. With compensated hosing the salt budget of the
@@ -1224,18 +1237,246 @@ $-5\,^\circ$C, and long stadials with short interstadials below $-5.5\,^\circ$C.
 interstadials are short (decades to a few hundred years) in the cold part of the
 window; the part of the window where stadials and interstadials both last a few hundred
 years lies near $\Delta T = -5\,^\circ$C (stadials of about 150, interstadials of about 580
-years) and is the target of the baseline sweep
-(several realizations of 20\,kyr in 0.25\,$^\circ$C steps). The window lies about
+years). These runs still used the free box; with the upper-cell return the window
+moves about $1\,^\circ$C colder (Sections~\ref{sec:upper_return} and~\ref{sec:baseline}). The window lies about
 4\,$^\circ$C colder than in NJG25: besides the warmer northern control (above), the cold,
 dense abyss of this configuration also stabilizes the northern convection.
+
+%---------------------------------------------------------------------
+\subsection{Closing the channel salt box: the upper-cell return}
+\label{sec:upper_return}
+
+In the noisy two-column runs of Section~\ref{sec:twocol} the free box drifted by
+$+0.5$\,psu in 20\,kyr (basin $-0.08$\,psu), and the D-O window moved with it. The reason
+is in Eq.~\ref{eq:saltbox}: upper-cell water enters and leaves the basin with basin
+salinities, so $S_c$ enters its own budget only through the AABW. The abyssal cell takes
+salty CDW into the box and returns fresher AABW, a net salt source
+$\psi_{AABW}(S_{CDW} - S_{AABW}) > 0$; this is the positive salt--AABW feedback of
+Section~\ref{sec:aabw_density}, and nothing restores $S_c$ when the noise moves the
+circulation. Two closures were tested.
+
+\paragraph{Weak box restoring} (\texttt{tau\_relax\_S\_channel}). Under mixed boundary
+conditions $S_c$ is relaxed towards its value at the switch, and the salt is taken from
+or returned to the basin surface, so salt stays conserved. With $\tau = 1000$\,yr the
+drift falls to $\le 0.11$\,psu and the window moves about $0.5\,^\circ$C colder (stadial
+fraction 0.05, 0.13, 0.35, 0.77, 0.93, 0.97 at $\Delta T = -5$ to $-6.25\,^\circ$C, three
+realizations of 20\,kyr). It has no physical basis in the model and is now off by default.
+
+\paragraph{Upper-cell return with the box salinity} (\texttt{channel\_box\_upper\_return},
+now the default). Channel water entering the basin carries $S_c$ instead of the basin
+salinity at that level: upwelled deep water returns north as fresher intermediate and
+mode water. $S_c$ then enters the box budget through the upper cell, which gives the box
+a restoring feedback with a time scale of about $V_c/\psi_{upper}$ (a 0.3\,psu
+perturbation decays to 0.05\,psu in 500\,yr; \texttt{test\_channel\_box\_upper\_return}).
+Temperature still follows the basin isopycnals. Without noise all three closures are in
+equilibrium (\texttt{examples/nv\_upper\_return\_equilibration.py}; the interstadial state
+is steady for at least 3000\,yr at $\Delta T = -4$ to $-5.75\,^\circ$C, and no transitions
+occur without noise), so the drift of the free box was noise driven. With noise the
+upper-cell return removes it completely ($|\Delta S_c| < 0.01$\,psu in 20\,kyr, basin
+$\le 0.01$\,psu).
+
+\paragraph{Why the window moved colder.} With the free or weakly restored box the noise-driven
+cycles moved salt from the upper to the deep basin (upper basin $-0.1$ to $-0.2$\,psu,
+Nordic surface $-0.4$ to $-0.8$\,psu), which freshened the northern surface and favoured
+stadials. With the box salinity in the return flow the upper basin keeps its salinity and
+the Nordic convection is more robust, so the same stadial fraction needs about $1\,^\circ$C
+more cooling. The noise-free mean state hardly changes (Nordic cell $+0.05$\,Sv).
+
+%---------------------------------------------------------------------
+\subsection{Code review fixes}
+\label{sec:fixes}
+
+An independent review of the code found four issues, all fixed and tested:
+\begin{enumerate}
+\item \emph{Cabbeling in convective adjustment} (Section~\ref{sec:numerics}): one pass of
+  T/S mixing could leave the column unstable with the Roquet EOS; the adjustment is now
+  iterated. Rerunning the weakly restored control reproduced the earlier runs almost
+  exactly, so the effect on the results is negligible.
+\item \emph{Ties in the outcrop ordering} (\texttt{outcrop\_transport}): faces with equal
+  buoyancy (mixed layers) were sorted in an order that depended on the sort algorithm. A
+  stable sort over the reversed faces fixes it. No exact ties occur in our runs.
+\item \emph{Box relaxation}: \texttt{tau\_relax\_S\_channel} had no effect if set after
+  the switch to mixed boundary conditions; the target is now always stored at the switch,
+  and too short a time scale ($<10\,\Delta t$) raises an error.
+\item \emph{Freezing point}: in cold runs the restoring target falls far below the
+  freezing point (2\,$^\circ$C $+ \Delta T +$ noise). The ocean temperature is now floored
+  at $-1.8\,^\circ$C (\texttt{ocean\_freezing\_point}); the target is not, because it acts as an
+  effective atmospheric temperature, and flooring it removes most of the noise and with it
+  the D-O variability. In the D-O runs the coldest Nordic water is $-1.57\,^\circ$C, so the
+  floor is inactive.
+\end{enumerate}
+The analysis scripts were also corrected (unique noise seeds for every case, the noise
+added to the actual northern target, and transitions counted on the Nordic cell in the
+two-column runs).
+
+%---------------------------------------------------------------------
+\subsection{Baseline D-O window}
+\label{sec:baseline}
+
+\paragraph{Stadial definition.} With the upper-cell return the Nordic cell rarely exceeds
+5\,Sv, so the earlier rule (below 2\,Sv / above 5\,Sv) counted almost every run as stadial.
+The northern surface temperature is a poor indicator in this model: it is coldest when
+the Nordic cell is strong (more heat loss, and noise swamps it), and the surface
+salinity, which separates the states, shifts with $\Delta T$. Stadials are therefore
+defined by the Nordic convection depth, the depth over which the buoyancy is within
+$2\times10^{-5}$\,m\,s$^{-2}$ of the surface value, smoothed with a 25-year running mean.
+A stadial (ice-covered halocline, no deep convection) starts when the smoothed depth is no
+more than 100\,m and ends when it reaches 300\,m
+(\texttt{examples/nv\_do\_twocol\_stats.py}).
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.85\textwidth]{do_final_s0/fig_do_sweep.png}
+\caption{Baseline cooling sweep (D-O configuration of Table~\ref{tab:params_do} with the
+upper-cell return, 8000-year spin-up, realization 0, 20\,kyr). Red: total AMOC; grey:
+subpolar cell; blue: Nordic surface temperature; dotted: sea-ice threshold.}
+\label{fig:baseline}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{rrrrrcc}
+\toprule
+$\Delta T$ & stadial & events & stadial & interstadial & AMOC (Sv) & Nordic cell (Sv)\\
+(\,$^\circ$C) & fraction & (20\,kyr) & length (yr) & length (yr) & st.\ / is. & st.\ / is.\\
+\midrule
+$-6.00$ & 0.07 & 56 & 23 & 330 & 6.2 / 7.7 & 2.1 / 3.9\\
+$-6.25$ & 0.17 & 99 & 33 & 166 & 6.0 / 7.5 & 1.7 / 3.7\\
+$-6.50$ & 0.44 & 109 & 79 & 102 & 5.7 / 7.5 & 1.1 / 3.4\\
+$-6.75$ & 0.63 & 100 & 124 & 75 & 5.6 / 7.5 & 0.9 / 3.3\\
+$-7.00$ & 0.74 & 75 & 196 & 68 & 5.4 / 7.4 & 0.8 / 3.1\\
+$-7.25$ & 0.80 & 70 & 228 & 57 & 5.2 / 7.2 & 0.7 / 2.9\\
+\bottomrule
+\end{tabular}
+\caption{Baseline D-O statistics, mean over three realizations of 20\,kyr (stadials by
+convection depth). The realizations agree to within $\pm0.03$ in stadial fraction; the box
+and basin salinity change by at most 0.01\,psu in every run.}
+\label{tab:baseline}
+\end{table}
+
+The window now lies at $\Delta T = -6$ to $-7.25\,^\circ$C (Table~\ref{tab:baseline},
+Fig.~\ref{fig:baseline}); at $-7.5\,^\circ$C the stadial fraction is 0.83. In stadials the
+Nordic cell falls below about 1\,Sv while the subpolar cell keeps 4.1--4.9\,Sv, so the
+total AMOC stays at 5--6\,Sv. With cooling the stadials get longer and the interstadials
+shorter. We take $\Delta T = -6.5\,^\circ$C as the reference state for the Southern Ocean
+experiments: it has the most events, about equal stadial and interstadial lengths, and
+lies in the steep middle of the window, where it is most sensitive to changes in either
+direction.
+
+%---------------------------------------------------------------------
+\subsection{Interstadial lengths compared with NJG25}
+\label{sec:njg_compare}
+
+The interstadials are short (decades to about 300 years). NJG25 find the same tendency:
+in their model the interstadials shorten sharply towards glacial climates, the stadials
+have a minimum length of about 500 years, and noise is needed for the transitions; the
+long MIS3 interstadials are noted as an exception. Our port of their simple model gives
+interstadials of about 74 years at a stadial fraction of 0.94. As in NJG25, our model has
+no transitions without noise, and every state is steady. The short interstadials are
+therefore a property of this class of noise-driven models in a cold climate rather than a
+defect of pycno.nv, and no experiments were run to lengthen them.
+
+%---------------------------------------------------------------------
+\subsection{Southern Ocean regime map}
+\label{sec:so_map}
+
+\paragraph{Map with per-point hydrology.} At the reference $\Delta T = -6.5\,^\circ$C the
+channel-mean wind stress $\tau = 0.05$--$0.15$\,N\,m$^{-2}$ ($\times$0.5--1.5) and the GM
+diffusivity $K_{gm} = 400$--$1600$\,m$^2$\,s$^{-1}$ ($\times$0.5--2, log spaced) were varied on a
+$5\times5$ grid. The noise record was the same in every run (seed 0). Each point had its
+own 8000-year restored spin-up and then 20\,kyr under mixed boundary conditions
+(\texttt{examples/nv\_so\_regime\_map.py}). The reference point reproduces the baseline
+(stadial fraction 0.46, stadials of 86 and interstadials of 104 years). The map
+(Fig.~\ref{fig:so_map}) seemed to show a two-sided control. The system was mostly
+interstadial only along a diagonal band ($\tau = 0.125$--0.15, $K_{gm} = 800$--1131). It
+was almost permanently stadial both at strong wind and weak eddies (stadial fraction
+0.89--0.99, Nordic cell about 0.2\,Sv, no abyssal cell, total AMOC 11--14\,Sv carried by
+the subpolar cell) and at weak wind and strong eddies (stadial fraction 0.96, abyssal cell
+17--23\,Sv, upper cell 3\,Sv). Seeds 1 and 2 at four points (the band, both stadial
+corners and the point with the most events) agree with seed 0 to within $\pm0.04$ in
+stadial fraction.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{so_map/fig_so_regime_map.png}
+\caption{Southern Ocean regime map at $\Delta T = -6.5\,^\circ$C with per-point hydrology
+(seed 0, 20\,kyr per point). The shape is mainly an effect of the different surface
+freshwater fluxes (Fig.~\ref{fig:so_fixed}).}
+\label{fig:so_map}
+\end{figure}
+
+\paragraph{Test 0: fixed hydrology.} Under mixed boundary conditions every point keeps the
+salt fluxes diagnosed from its own restored spin-up. A point with a stronger restored
+AMOC carries more salt north and so receives a larger northern freshwater input. The
+differences are small: compared with the baseline, the Nordic and subpolar columns get up
+to $+0.026$\,Sv more freshwater at $\tau\times1.5$, $K_{gm}\times0.5$ (restored AMOC
+16\,Sv) and $-0.014$\,Sv less at $\tau\times0.5$ (4\,Sv); the basin flux changes by up
+to $\pm0.15$\,Sv. To separate the Southern Ocean from the hydrology, the baseline was spun
+up, switched to mixed boundary conditions, and copied. In each copy only $\tau$ or
+$K_{gm}$ was changed, keeping the baseline salt fluxes. Each copy ran 8000 years without
+noise, then 20\,kyr with the same noise (\texttt{examples/nv\_so\_fixed\_hydrology.py}). All
+ten noise-free states are steady and in the interstadial mode.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.9\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology.png}
+\caption{Wind and eddy transects through the reference point with per-point hydrology (grey,
+map protocol) and with the baseline salt fluxes kept fixed (blue), seed 0, 20\,kyr per
+point.}
+\label{fig:so_fixed}
+\end{figure}
+
+\begin{table}[H]
+\centering\small
+\begin{tabular}{rr|rrr|rrrr}
+\toprule
+ & & \multicolumn{3}{c|}{per-point hydrology} & \multicolumn{4}{c}{fixed baseline hydrology}\\
+$\tau$ & $K_{gm}$ & stadial & stadial & interst. & stadial & stadial & interst. & AMOC\\
+(N\,m$^{-2}$) & (m$^2$\,s$^{-1}$) & fraction & (yr) & (yr) & fraction & (yr) & (yr) & (Sv)\\
+\midrule
+0.050 & 800 & 0.83 & 193 & 39 & 0.91 & 478 & 48 & 5.1\\
+0.075 & 800 & 0.46 & 57 & 66 & 0.83 & 279 & 58 & 5.7\\
+0.100 & 800 & 0.46 & 86 & 104 & 0.41 & 72 & 103 & 6.8\\
+0.125 & 800 & 0.06 & 26 & 390 & 0.04 & 21 & 464 & 8.4\\
+0.150 & 800 & 0.56 & 360 & 271 & 0.01 & 24 & 1510 & 10.4\\
+\midrule
+0.100 & 400 & 0.93 & 1103 & 84 & 0.01 & 24 & 1357 & 10.8\\
+0.100 & 566 & 0.62 & 192 & 122 & 0.04 & 22 & 482 & 8.8\\
+0.100 & 1131 & 0.41 & 45 & 65 & 0.80 & 225 & 56 & 5.2\\
+0.100 & 1600 & 0.50 & 54 & 54 & 0.89 & 370 & 45 & 4.4\\
+\midrule
+0.150 & 400 & 0.99 & 5856 & 75 & 0.01 & 16 & 2180 & 15.8\\
+\bottomrule
+\end{tabular}
+\caption{Test 0 (seed 0, 20\,kyr). AMOC is the mean total AMOC of the noisy run. With fixed
+hydrology the box salinity changes by at most 0.03\,psu.}
+\label{tab:so_fixed}
+\end{table}
+
+\paragraph{Result.} With fixed hydrology the two-sided shape disappears
+(Fig.~\ref{fig:so_fixed}, Table~\ref{tab:so_fixed}). Stronger wind or weaker eddies, both
+of which strengthen the upper cell, make the system steadily more interstadial. The
+stadial fraction falls from 0.91 to 0.01 between $\tau = 0.05$ and 0.15, and rises from
+0.01 to 0.89 between $K_{gm} = 400$ and 1600. The mean interstadial lengthens from about
+50 years to 1500--2200 years, and the stadials shorten. The stadial lock-in at strong wind and weak eddies in
+the map was therefore an artefact of the larger diagnosed northern freshwater input, not
+of the Southern Ocean dynamics. Freshwater differences of only 0.01--0.03\,Sv were enough
+to reverse the response, so the D-O regime is very sensitive to the northern hydrology.
+
+This is the direction proposed by Buizert \& Schmittner (2015): stronger westerlies (here
+also weaker eddy compensation) stabilize the vigorous AMOC and lengthen interstadials. In
+our model the Southern Ocean sets the interstadial length over more than an order of
+magnitude at fixed $\Delta T$ and fixed hydrology. All further Southern Ocean experiments
+should keep the hydrology fixed; the $5\times5$ map is to be repeated with this protocol.
 
 \paragraph{Conclusion.} Two ingredients are needed for D-O-like cycles in pycno.nv: a
 nonlinear equation of state, which lets the sea-ice and salt-advection feedbacks
 collapse the AMOC in a cold climate, and a process that erodes the fresh northern cap
 in the off state, which allows the recovery. Keeping a realistic ocean state around
 the oscillations needs three more: cold AABW with a brine excess (with a surface-referenced
-EOS, so that the surface physics is not changed), a salt-conserving channel, and a
-second, ice-free sinking column that keeps a weak AMOC during stadials. A linear equation of state, as used in
+EOS, so that the surface physics is not changed), a salt-conserving channel, a
+second, ice-free sinking column that keeps a weak AMOC during stadials, and a return flow
+that carries the channel salinity into the upper basin. A linear equation of state, as used in
 many conceptual models with T and S, removes the cold-climate sensitivity altogether.
 
 %=====================================================================
@@ -1255,7 +1496,15 @@ many conceptual models with T and S, removes the cold-climate sensitivity altoge
 \item \textbf{Single basin}: there is no Indo-Pacific.
 \item \textbf{Salt budget.} By default the channel is a reservoir with prescribed
   surface properties and is not salt-conserving; the salt box
-  (Section~\ref{sec:saltbox}) closes the budget.
+  (Section~\ref{sec:saltbox}) closes the budget, and the upper-cell return
+  (Section~\ref{sec:upper_return}) gives it a restoring feedback.
+\item \textbf{Short interstadials.} In the cold part of the window the interstadials
+  last decades to about 300 years, shorter than most Greenland interstadials; this is
+  consistent with NJG25 (Section~\ref{sec:njg_compare}) and was not tuned.
+\item \textbf{Hydrology under mixed boundary conditions.} The salt fluxes are diagnosed
+  from a restored spin-up, so experiments that start from different spin-ups also have
+  different hydrology. The D-O regime is sensitive to differences of 0.01\,Sv
+  (Section~\ref{sec:so_map}); Southern Ocean experiments must keep the fluxes fixed.
 \end{enumerate}
 
 %=====================================================================
@@ -1292,6 +1541,9 @@ found in the original code are in \texttt{docs/model\_description.md}.
   and $\delta^{18}$O of the glacial deep ocean. \emph{Science}, 298, 1769--1773.
 \item[] B\"ohm, E., et al.\ (2015). Strong and deep Atlantic meridional overturning
   circulation during the last glacial cycle. \emph{Nature}, 517, 73--76.
+\item[] Buizert, C., \& Schmittner, A.\ (2015). Southern Ocean control of glacial AMOC
+  stability and Dansgaard--Oeschger interstadial duration. \emph{Paleoceanography}, 30,
+  1595--1612.
 \item[] Henry, L. G., et al.\ (2016). North Atlantic ocean circulation and abrupt
   climate change during the last glaciation. \emph{Science}, 353, 470--474.
 \item[] Lynch-Stieglitz, J. (2017). The Atlantic meridional overturning circulation

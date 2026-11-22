@@ -376,6 +376,33 @@ targets are not floored, since they act as an effective atmospheric temperature
 of the noise and with it the D-O variability. In the D-O runs the ocean never
 gets colder than about −1.55 °C, so the floor is inactive there.
 
+**Southern Ocean experiments need fixed hydrology.** `switch_to_mixed_boundary_conditions`
+freezes the salt fluxes diagnosed from the restored state, so runs with their own
+spin-ups also have their own hydrology (a stronger restored AMOC gives a larger
+northern freshwater input). In the τ × K_gm map at ΔT = −6.5 °C
+(`examples/nv_so_regime_map.py`) this produced an apparent two-sided control:
+stadial lock-in both at strong wind/weak eddies and at weak wind/strong eddies.
+With the baseline salt fluxes kept fixed (`examples/nv_so_fixed_hydrology.py`:
+copy the spun-up baseline, change only τ or K_gm, 8000 yr without noise, then
+20 kyr with noise) the response is monotonic: stronger wind or weaker eddies give
+more interstadial time and longer interstadials (seed 0, 20 kyr):
+
+| τ (N/m²) | K_gm (m²/s) | stadial fraction, own fluxes | stadial fraction, fixed fluxes | interstadial (yr), fixed |
+|---|---|---|---|---|
+| 0.050 | 800 | 0.83 | 0.91 | 48 |
+| 0.075 | 800 | 0.46 | 0.83 | 58 |
+| 0.100 | 800 | 0.46 | 0.41 | 103 |
+| 0.125 | 800 | 0.06 | 0.04 | 464 |
+| 0.150 | 800 | 0.56 | 0.01 | 1510 |
+| 0.100 | 400 | 0.93 | 0.01 | 1357 |
+| 0.100 | 566 | 0.62 | 0.04 | 482 |
+| 0.100 | 1131 | 0.41 | 0.80 | 56 |
+| 0.100 | 1600 | 0.50 | 0.89 | 45 |
+| 0.150 | 400 | 0.99 | 0.01 | 2180 |
+
+The flux differences behind the artefact are only 0.01–0.03 Sv of freshwater per
+northern column. Seeds 1 and 2 at four map points agree with seed 0 to ±0.04.
+
 **Basin–north exchange.** `north_exchange` (m³/s) is a two-way exchange
 between each northern level and the same basin level, with no net overturning;
 it stands for gyre/eddy exchange. `north_exchange_depth` concentrates it near
