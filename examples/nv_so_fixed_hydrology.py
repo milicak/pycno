@@ -43,7 +43,10 @@ from pycno.nv.parameters import G, thermal_expansion  # noqa: E402
 SV = 1e6
 SPINUP, EQUIL, YEARS, DT, SEED = 8000.0, 8000.0, 20000.0, -6.5, 0
 POINTS = [(0.5, 1.0), (0.75, 1.0), (1.0, 1.0), (1.25, 1.0), (1.5, 1.0),
-          (1.0, 0.5), (1.0, 0.71), (1.0, 1.41), (1.0, 2.0), (1.5, 0.5)]
+          (1.0, 0.5), (1.0, 0.71), (1.0, 1.41), (1.0, 2.0), (1.5, 0.5)]  # the two transects + one corner
+TAU_FACTORS = [0.5, 0.75, 1.0, 1.25, 1.5]
+K_FACTORS = [0.5, 0.71, 1.0, 1.41, 2.0]
+GRID = [(tf, kf) for tf in TAU_FACTORS for kf in K_FACTORS]  # --full: the whole 5x5 map
 FLUXES = ["salt_flux_basin", "salt_flux_north", "salt_flux_subpolar", "salt_flux_channel"]
 
 
@@ -93,20 +96,32 @@ if __name__ == "__main__":
     outdir = Path(argv[0]) if argv and not argv[0].startswith("--") else Path("figures/so_fixed_hydrology")
     procs = int(argv[argv.index("--procs") + 1]) if "--procs" in argv else 6
     outdir.mkdir(parents=True, exist_ok=True)
+    if "--full" in argv:
+        POINTS = GRID
     if "--plot-only" not in argv:
-        t0 = time.time()
-        m = ChannelBasinModel(base_params())
-        m.run(SPINUP)
-        base_flux = m.switch_to_mixed_boundary_conditions()
-        with open(outdir / "spinup_base.pkl", "wb") as f:
-            pickle.dump(m, f)
-        print(f"baseline spin-up: {time.time() - t0:.0f} s", flush=True)
+        spin = outdir / "spinup_base.pkl"
+        if spin.exists():  # reuse: every point starts from the same state and fluxes
+            with open(spin, "rb") as f:
+                m = pickle.load(f)
+        else:
+            t0 = time.time()
+            m = ChannelBasinModel(base_params())
+            m.run(SPINUP)
+            m.switch_to_mixed_boundary_conditions()
+            with open(spin, "wb") as f:
+                pickle.dump(m, f)
+            print(f"baseline spin-up: {time.time() - t0:.0f} s", flush=True)
+        fjson = outdir / "fluxes.json"
+        own = json.loads(fjson.read_text()) if fjson.exists() else {}
+        todo = [(tf, kf, str(outdir)) for tf, kf in POINTS if not (outdir / f"{name(tf, kf)}.npz").exists()]
+        todo_flux = [pt for pt in POINTS if name(*pt) not in own]
         with Pool(procs) as pool:
-            for tf, kf, dt in pool.imap_unordered(run_point, [(tf, kf, str(outdir)) for tf, kf in POINTS]):
+            for tf, kf, dt in pool.imap_unordered(run_point, todo):
                 print(f"tau x{tf:.2f} K x{kf:.2f}: {dt:.0f} s", flush=True)
-            own = {name(tf, kf): dict(fluxes=fl, amoc=a) for tf, kf, fl, a in pool.imap_unordered(own_fluxes, POINTS)}
+            for tf, kf, fl, a in pool.imap_unordered(own_fluxes, todo_flux):
+                own[name(tf, kf)] = dict(fluxes=fl, amoc=a)
         own["baseline_used"] = {f: float(getattr(m.p, f)) for f in FLUXES}
-        (outdir / "fluxes.json").write_text(json.dumps(own, indent=1))
+        fjson.write_text(json.dumps(own, indent=1))
 
     own = json.loads((outdir / "fluxes.json").read_text())
     base = own["baseline_used"]

@@ -1467,7 +1467,49 @@ This is the direction proposed by Buizert \& Schmittner (2015): stronger westerl
 also weaker eddy compensation) stabilize the vigorous AMOC and lengthen interstadials. In
 our model the Southern Ocean sets the interstadial length over more than an order of
 magnitude at fixed $\Delta T$ and fixed hydrology. All further Southern Ocean experiments
-should keep the hydrology fixed; the $5\times5$ map is to be repeated with this protocol.
+should keep the hydrology fixed.
+
+\paragraph{Full map with fixed hydrology.} The remaining 15 points of the $5\times5$ grid
+were run with the same protocol, all starting from the same spun-up baseline
+(\texttt{nv\_so\_fixed\_hydrology.py --full}; Fig.~\ref{fig:so_fixed_map}). All 25
+noise-free states are steady and interstadial. The box salinity settles at a new value
+for each Southern Ocean setting (from $-0.42$ to $+0.59$\,psu around the baseline 34.70\,psu,
+less than $4\times10^{-4}$\,psu\,kyr$^{-1}$ trend over the last 2000 years) and changes by
+at most 0.03\,psu during the noisy runs. The response is monotonic everywhere: in every
+row the stadial fraction increases with $K_{gm}$, and in every column it decreases with
+$\tau$. The upper-left half (strong wind, weak eddies) is interstadial with interstadials
+of 500--2200 years and a weak or vanishing abyssal cell (0.1--4\,Sv); the lower-right half
+(weak wind, strong eddies) is stadial with stadials of 300--900 years and a strong abyssal
+cell (13--20\,Sv). Frequent switching (stadial fraction 0.2--0.6, up to 123 events per
+20\,kyr) occurs only along a narrow diagonal band through the reference point.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology_map.png}
+\caption{Southern Ocean regime map at $\Delta T = -6.5\,^\circ$C with the baseline salt
+fluxes kept fixed (seed 0, 20\,kyr per point after 8000 noise-free years). Stadial and
+interstadial lengths are on a logarithmic colour scale.}
+\label{fig:so_fixed_map}
+\end{figure}
+
+\paragraph{One controlling quantity?} Plotted against the noise-free Nordic cell (or the
+total AMOC) of each point, the stadial fractions nearly fall on one curve
+(Fig.~\ref{fig:so_collapse}): the system is mostly stadial when the noise-free Nordic
+cell is below about 3\,Sv, and mostly interstadial above about 4\,Sv. Wind and eddies
+therefore act mainly through the strength of the upper cell they set. The exceptions are
+the points with both weak wind and weak eddies, which are more stadial than their Nordic
+cell alone would suggest (stadial fraction 0.79 at 3.4\,Sv and 0.25 at 4.2\,Sv). There the
+abyssal cell is weak and the deep basin warm; this secondary effect was not analysed
+further.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology_collapse.png}
+\caption{Stadial fraction of the 25 fixed-hydrology points against the noise-free Nordic
+cell (left) and total AMOC (right) at the end of the re-equilibration. Colour: wind
+stress; marker size: $K_{gm}$.}
+\label{fig:so_collapse}
+\end{figure}
 
 \paragraph{Conclusion.} Two ingredients are needed for D-O-like cycles in pycno.nv: a
 nonlinear equation of state, which lets the sea-ice and salt-advection feedbacks

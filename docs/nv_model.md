@@ -403,6 +403,16 @@ more interstadial time and longer interstadials (seed 0, 20 kyr):
 The flux differences behind the artefact are only 0.01–0.03 Sv of freshwater per
 northern column. Seeds 1 and 2 at four map points agree with seed 0 to ±0.04.
 
+The full 5 × 5 fixed-hydrology map (`nv_so_fixed_hydrology.py --full`, plotted by
+`examples/nv_so_fixed_hydrology_map.py`) is monotonic everywhere: the stadial fraction
+rises with K_gm in every row and falls with τ in every column (0.01 in the strong-wind/
+weak-eddy half with interstadials of 500–2200 yr; 0.8–0.96 in the weak-wind/strong-eddy
+half with stadials of 300–900 yr). Frequent switching occurs only on a narrow diagonal
+band through the reference. The stadial fraction nearly collapses onto the noise-free
+Nordic cell strength (stadial below ~3 Sv, interstadial above ~4 Sv); weak-wind,
+weak-eddy points are more stadial than that curve suggests. All 25 noise-free states
+are steady; the box salinity settles within −0.42 … +0.59 psu of the baseline.
+
 **Basin–north exchange.** `north_exchange` (m³/s) is a two-way exchange
 between each northern level and the same basin level, with no net overturning;
 it stands for gyre/eddy exchange. `north_exchange_depth` concentrates it near
