@@ -53,6 +53,13 @@ if __name__ == "__main__":
               ("stadial", "mean stadial (yr)", "{:.0f}"), ("interstadial", "mean interstadial (yr)", "{:.0f}"),
               ("amoc", "mean total AMOC (Sv)", "{:.1f}"), ("aabw", "AABW cell (Sv)", "{:.1f}")]
     log_panels = {"stadial", "interstadial"}
+    vis, vdir = [], Path("figures/so_visbeck")
+    for tf in TAU_FACTORS:
+        fv = vdir / f"vis_tau{tf:.2f}_eq.npz"
+        if fv.exists():
+            K_eq = float(np.load(fv)["K"][-1])
+            # K_FACTORS are steps of sqrt(2) from 0.5, TAU_FACTORS steps of 0.25 from 0.5; +0.5 = cell centre
+            vis.append((2 * np.log2(K_eq / (K0 * K_FACTORS[0])) + 0.5, (tf - TAU_FACTORS[0]) / 0.25 + 0.5))
     fig, axs = plt.subplots(2, 3, figsize=(13, 7.5))
     for a, (key, label, fmt) in zip(axs.flat, panels):
         Z = np.full((len(TAU_FACTORS), len(K_FACTORS)), np.nan)
@@ -75,6 +82,12 @@ if __name__ == "__main__":
         a.set_ylabel(r"$\tau$ (N/m$^2$)")
         a.set_title(label, fontsize=10)
         fig.colorbar(im, ax=a, shrink=0.85)
+        # Visbeck transect (nv_so_visbeck.py): equilibrated K(tau), in the cell coordinates of the map
+        if vis:
+            a.plot(*zip(*vis), "o-", color="tab:red", mec="w", mew=1, lw=1.5, ms=6,
+                   label="Visbeck K(τ), noise-free eq." if a is axs.flat[0] else None)
+    if vis:
+        axs.flat[0].legend(fontsize=7, loc="upper left")
     fig.suptitle(f"Southern Ocean regime map with fixed (baseline) hydrology, ΔT = {DT:+.1f} °C "
                  f"(seed {SEED}, 20 kyr each)", x=0.01, ha="left")
     fig.tight_layout()

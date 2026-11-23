@@ -413,6 +413,14 @@ Nordic cell strength (stadial below ~3 Sv, interstadial above ~4 Sv); weak-wind,
 weak-eddy points are more stadial than that curve suggests. All 25 noise-free states
 are steady; the box salinity settles within −0.42 … +0.59 psu of the baseline.
 
+The same wind transect with the Visbeck closure (`examples/nv_so_visbeck.py`) uses
+`visbeck_length` rescaled on the baseline spin-up to l_cal = 162.7 km (the default
+182.9 km gives K = 1011 m²/s on the cold D-O baseline), so that K = 800 m²/s at τ = 0.1.
+The equilibrated K rises with τ (512, 651, 800, 916, 977 m²/s for τ = 0.05 … 0.15), and
+the stadial fraction falls from 0.86 to 0.03 (constant K: 0.91 to 0.01). The interstadials
+lengthen from 64 to 633 yr (constant K: 48 to 1510 yr), and the AABW cell stays at 5–7 Sv.
+The compensation is partial, and K differs by only ~2% between stadials and interstadials.
+
 **Basin–north exchange.** `north_exchange` (m³/s) is a two-way exchange
 between each northern level and the same basin level, with no net overturning;
 it stands for gyre/eddy exchange. `north_exchange_depth` concentrates it near

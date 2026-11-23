@@ -55,7 +55,8 @@ $\Delta T = -6$ to $-7.25\,^\circ$C. Following NJG25, the interstadials become s
 the climate cools. At the reference cooling $\Delta T = -6.5\,^\circ$C and with the
 surface freshwater fluxes held fixed, stronger Southern Ocean winds or weaker eddies make
 the system steadily more interstadial, and lengthen the interstadials from decades to
-more than 1000 years.
+more than 1000 years. With the Visbeck eddy closure the eddies strengthen with the wind
+and partly compensate it, but the same monotonic control remains.
 \end{abstract}
 
 \tableofcontents
@@ -1488,7 +1489,8 @@ cell (13--20\,Sv). Frequent switching (stadial fraction 0.2--0.6, up to 123 even
 \includegraphics[width=\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology_map.png}
 \caption{Southern Ocean regime map at $\Delta T = -6.5\,^\circ$C with the baseline salt
 fluxes kept fixed (seed 0, 20\,kyr per point after 8000 noise-free years). Stadial and
-interstadial lengths are on a logarithmic colour scale.}
+interstadial lengths are on a logarithmic colour scale. Red line: equilibrated $K$ of
+the Visbeck closure along the wind transect (Table~\ref{tab:so_visbeck}).}
 \label{fig:so_fixed_map}
 \end{figure}
 
@@ -1510,6 +1512,46 @@ cell (left) and total AMOC (right) at the end of the re-equilibration. Colour: w
 stress; marker size: $K_{gm}$.}
 \label{fig:so_collapse}
 \end{figure}
+
+\paragraph{Wind stress with the Visbeck closure.} With constant $K_{gm}$ the wind
+transect ignores that eddies strengthen with the wind. We repeated the five wind cases
+with the Visbeck closure (Eq.~\ref{eq:visbeck}; \texttt{examples/nv\_so\_visbeck.py}),
+using the same fixed-hydrology protocol. The default length $l = 182.9$\,km was
+calibrated for the warm control with a linear EOS; on the cold baseline state it gives
+$K = 1011$\,m$^2$\,s$^{-1}$. We therefore rescaled it once on the baseline spin-up,
+$l_{cal} = l\,(800/K)^{1/2} = 162.7$\,km, so that Visbeck gives exactly
+$K = 800$\,m$^2$\,s$^{-1}$ there. At $\tau = 0.1$\,N\,m$^{-2}$ the Visbeck run then
+stays at $K = 800.0$\,m$^2$\,s$^{-1}$ with no drift over the 8000 noise-free years.
+The equilibrated $K$ rises with the wind, roughly as $\tau^{0.6}$
+(Table~\ref{tab:so_visbeck}, red line in Fig.~\ref{fig:so_fixed_map}). The eddies thus
+partly compensate the wind: the abyssal cell stays at 5--7\,Sv instead of falling from
+10 to 3\,Sv, and the interstadials lengthen tenfold instead of thirtyfold. The
+compensation is not complete, and the system still goes from mostly stadial (0.86) to
+almost always interstadial (0.03). Because the Visbeck path crosses the switching band at
+a shallower angle, $\tau = 0.125$\,N\,m$^{-2}$ now switches frequently (108 events,
+stadial fraction 0.15). $K$ itself changes by only about 2\% between stadials and
+interstadials, so each Visbeck point behaves like the constant-$K$ map at its own
+equilibrated $K$.
+
+\begin{table}[H]
+\centering
+\caption{Fixed-hydrology wind transect with the Visbeck closure ($l_{cal} = 162.7$\,km)
+and with constant $K_{gm} = 800$\,m$^2$\,s$^{-1}$ ($\Delta T = -6.5\,^\circ$C, seed 0,
+20\,kyr). $K$ is the noise-free equilibrated Visbeck diffusivity.}
+\label{tab:so_visbeck}
+\begin{tabular}{ccccccc}
+\toprule
+$\tau$ (N\,m$^{-2}$) & $K$ (m$^2$\,s$^{-1}$) & \multicolumn{2}{c}{stadial fraction} & \multicolumn{2}{c}{interstadial (yr)} & AABW (Sv) \\
+ & Visbeck & Visbeck & $K = 800$ & Visbeck & $K = 800$ & Visbeck / $K = 800$ \\
+\midrule
+0.050 & 512 & 0.86 & 0.91 & 64 & 48 & 5.6 / 10.4 \\
+0.075 & 651 & 0.75 & 0.83 & 78 & 58 & 6.3 / 8.5 \\
+0.100 & 800 & 0.47 & 0.41 & 89 & 103 & 6.7 / 6.1 \\
+0.125 & 916 & 0.15 & 0.04 & 154 & 464 & 6.2 / 4.0 \\
+0.150 & 977 & 0.03 & 0.01 & 633 & 1510 & 5.0 / 2.7 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \paragraph{Conclusion.} Two ingredients are needed for D-O-like cycles in pycno.nv: a
 nonlinear equation of state, which lets the sea-ice and salt-advection feedbacks
