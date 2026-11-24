@@ -17,6 +17,10 @@ therefore starts from the same state as the constant-K reference point.
 Writes ``vis_tau<..>.npz`` / ``vis_tau<..>_eq.npz`` (same fields as the
 fixed-hydrology files plus the yearly Visbeck K), ``calibration.json`` and
 ``fig_so_visbeck.png`` (Visbeck against constant K = 800 along the tau transect).
+
+``--restore-days D`` sets channel_restore_time = D days in the copies (weaker air-sea
+coupling for D > 120; default OUTPUT_DIR ``figures/so_visbeck_<D>d``). The Visbeck
+length stays the one calibrated on the baseline (120-day) spin-up.
 """
 
 import copy
@@ -38,7 +42,7 @@ from nv_so_regime_map import K0, TAU0, stats  # noqa: E402
 
 from pycno.nv.forcing import Constant, RedNoise  # noqa: E402
 from pycno.nv.overturning import isopycnal_slope  # noqa: E402
-from pycno.nv.parameters import G, thermal_expansion  # noqa: E402
+from pycno.nv.parameters import DAY, G, thermal_expansion  # noqa: E402
 
 SV = 1e6
 FH_DIR = Path("figures/so_fixed_hydrology")
@@ -77,11 +81,13 @@ def record_K(m):
 
 
 def run_point(args):
-    tf, l_cal, outdir = args
+    tf, l_cal, restore_days, outdir = args
     t0 = time.time()
     with open(FH_DIR / "spinup_base.pkl", "rb") as f:
         m = copy.deepcopy(pickle.load(f))
     m.p = m.p.copy(tau=TAU0 * tf, eddy_closure="visbeck", visbeck_length=l_cal)  # baseline salt fluxes stay
+    if restore_days is not None:
+        m.p = m.p.copy(channel_restore_time=restore_days * DAY)
     K_start = float(m.eddy_diffusivity(m.b_basin, channel_slope(m))[0])
     log = record_K(m)
     eq = m.run(EQUIL)
@@ -107,7 +113,9 @@ def run_point(args):
 
 if __name__ == "__main__":
     argv = sys.argv[1:]
-    outdir = Path(argv[0]) if argv and not argv[0].startswith("--") else Path("figures/so_visbeck")
+    restore_days = float(argv[argv.index("--restore-days") + 1]) if "--restore-days" in argv else None
+    default = Path(f"figures/so_visbeck_{restore_days:.0f}d") if restore_days else Path("figures/so_visbeck")
+    outdir = Path(argv[0]) if argv and not argv[0].startswith("--") else default
     procs = int(argv[argv.index("--procs") + 1]) if "--procs" in argv else 6
     outdir.mkdir(parents=True, exist_ok=True)
     cal_file = outdir / "calibration.json"
@@ -115,12 +123,12 @@ if __name__ == "__main__":
         with open(FH_DIR / "spinup_base.pkl", "rb") as f:
             base = pickle.load(f)
         K_def, l_cal = calibrate(base)
-        cal = dict(visbeck_length_default=base.p.visbeck_length, K_default_length=K_def, visbeck_length_cal=l_cal,
+        cal = dict(restore_days=restore_days, visbeck_length_default=base.p.visbeck_length, K_default_length=K_def, visbeck_length_cal=l_cal,
                    K_target=K0, visbeck_depth=base.p.visbeck_depth, visbeck_alpha=base.p.visbeck_alpha)
         cal_file.write_text(json.dumps(cal, indent=1))
         print(f"Visbeck K with the default l = {base.p.visbeck_length / 1e3:.1f} km: {K_def:.0f} m^2/s "
               f"-> l_cal = {l_cal / 1e3:.1f} km", flush=True)
-        todo = [(tf, l_cal, str(outdir)) for tf in TAU_FACTORS if not (outdir / f"{vname(tf)}.npz").exists()]
+        todo = [(tf, l_cal, restore_days, str(outdir)) for tf in TAU_FACTORS if not (outdir / f"{vname(tf)}.npz").exists()]
         with Pool(min(procs, max(len(todo), 1))) as pool:
             for tf, dt in pool.imap_unordered(run_point, todo):
                 print(f"tau x{tf:.2f}: {dt:.0f} s", flush=True)
@@ -171,8 +179,10 @@ if __name__ == "__main__":
         axs[-1].set_title("mean Visbeck K (m$^2$/s)", fontsize=10)
         axs[-1].set_xlabel(r"$\tau$ (N/m$^2$)")
         axs[0].legend(fontsize=8)
+        rd = cal.get("restore_days")
+        extra = f", channel restoring {rd:.0f} d" if rd else ""
         fig.suptitle(f"Fixed-hydrology wind transect with the Visbeck closure, ΔT = {DT:+.1f} °C, "
-                     f"l = {cal['visbeck_length_cal'] / 1e3:.1f} km (seed {SEED}, 20 kyr)", x=0.01, ha="left",
+                     f"l = {cal['visbeck_length_cal'] / 1e3:.1f} km{extra} (seed {SEED}, 20 kyr)", x=0.01, ha="left",
                      fontsize=11)
         fig.tight_layout()
         fig.savefig(outdir / "fig_so_visbeck.png", dpi=130)

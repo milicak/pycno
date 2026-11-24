@@ -84,10 +84,14 @@ if __name__ == "__main__":
         fig.colorbar(im, ax=a, shrink=0.85)
         # Visbeck transect (nv_so_visbeck.py): equilibrated K(tau), in the cell coordinates of the map
         if vis:
+            # full eddy compensation K / K0 = tau / tau0 (K = 400 ... 1200 for tau = 0.05 ... 0.15)
+            tt = np.linspace(TAU_FACTORS[0], TAU_FACTORS[-1], 50)
+            a.plot(2 * np.log2(tt / K_FACTORS[0]) + 0.5, (tt - TAU_FACTORS[0]) / 0.25 + 0.5, "--", color="tab:orange", lw=1.5,
+                   label="K ∝ τ (full compensation)" if a is axs.flat[0] else None)
             a.plot(*zip(*vis), "o-", color="tab:red", mec="w", mew=1, lw=1.5, ms=6,
                    label="Visbeck K(τ), noise-free eq." if a is axs.flat[0] else None)
-    if vis:
-        axs.flat[0].legend(fontsize=7, loc="upper left")
+    if vis:  # outside the panels, next to the title, so no cell labels are hidden
+        fig.legend(*axs.flat[0].get_legend_handles_labels(), fontsize=8, loc="upper right", frameon=False, ncol=2)
     fig.suptitle(f"Southern Ocean regime map with fixed (baseline) hydrology, ΔT = {DT:+.1f} °C "
                  f"(seed {SEED}, 20 kyr each)", x=0.01, ha="left")
     fig.tight_layout()
