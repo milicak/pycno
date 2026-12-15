@@ -1,0 +1,381 @@
+\documentclass[10pt,a4paper]{article}
+
+\usepackage[margin=1.45cm,top=1.30cm,bottom=1.35cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{multicol}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,decorations.pathmorphing,calc,patterns}
+\usepackage[font=footnotesize,labelfont=bf,skip=3pt]{caption}
+\usepackage{titlesec}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue!55!black,citecolor=blue!55!black,urlcolor=blue!55!black]{hyperref}
+
+\graphicspath{{../../figures/}}
+
+% Allow figures and text to share pages smoothly
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\bottomfraction}{0.85}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.82}
+\setlength{\textfloatsep}{5pt plus 1pt minus 1pt}
+\setlength{\floatsep}{4pt plus 1pt minus 1pt}
+\setlength{\intextsep}{5pt plus 1pt minus 1pt}
+\setlength{\abovedisplayskip}{4pt plus 1pt minus 1pt}
+\setlength{\belowdisplayskip}{4pt plus 1pt minus 1pt}
+
+% Clean, compact scientific styling
+\definecolor{accent}{RGB}{24,78,119}
+\definecolor{nadw}{RGB}{192,57,43}
+\definecolor{subp}{RGB}{214,122,22}
+\definecolor{aabw}{RGB}{31,97,141}
+\definecolor{icecol}{RGB}{110,175,215}
+\definecolor{muted}{RGB}{95,105,115}
+
+\titleformat{\section}{\normalsize\bfseries\color{accent}}{\thesection.}{0.45em}{}[\vspace{-3pt}\rule{\linewidth}{0.4pt}]
+\titleformat{\subsection}{\small\bfseries\color{accent!85!black}}{\thesubsection}{0.45em}{}
+\titlespacing*{\section}{0pt}{5.5pt}{2.5pt}
+\titlespacing*{\subsection}{0pt}{4pt}{1.5pt}
+
+\setlength{\parskip}{1.8pt}
+\setlength{\parindent}{0pt}
+\setlength{\multicolsep}{2pt}
+\renewcommand{\arraystretch}{0.92}
+\setlist[itemize]{nosep,leftmargin=1.25em,topsep=1pt}
+
+\newcommand{\Sv}{\,\mathrm{Sv}}
+\newcommand{\Kgm}{K_{\mathrm{gm}}}
+\newcommand{\psiN}{\psi_N}
+\newcommand{\psiS}{\psi_S}
+
+\begin{document}
+
+%=====================================================================
+% HEADER & ABSTRACT
+%=====================================================================
+\begin{center}
+{\LARGE\bfseries\color{accent} Southern Ocean Eddy Compensation and Glacial\\[2pt]
+Dansgaard--Oeschger Variability}\\[6pt]
+{\normalsize Technical Research Report --- Idealized Channel--Basin Simulations (\texttt{pycno.nv})}\\[3pt]
+{\small\color{muted} 23 November 2026}
+\end{center}
+\vspace{2pt}
+
+\noindent\fcolorbox{accent!35}{accent!4}{%
+\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+\small
+\textbf{Summary.} Southern Ocean westerly winds have been proposed as a primary control on glacial Atlantic Meridional Overturning Circulation (AMOC) stability and Dansgaard--Oeschger (D--O) interstadial duration (Buizert \& Schmittner, 2015), largely on the basis of coarse-resolution models with constant mesoscale eddy diffusivity ($\Kgm$). Here we test this hypothesis in a vertically resolved, salt-conserving channel--basin model (\texttt{pycno.nv}) featuring a nonlinear equation of state, northern sea-ice insulation, Antarctic brine rejection, a prognostic channel surface mixed layer, and a two-column (Nordic + subpolar) north. Three main results emerge at the glacial reference cooling ($\Delta T = -6.5\,^\circ\mathrm{C}$):
+\textbf{(1)~Hydrology confounder:} diagnosing separate salinity restoring fluxes at each $(\tau,\Kgm)$ point introduces $\pm 0.01$--$0.03\Sv$ northern freshwater differences that reverse the high-wind response and create a spurious two-sided regime; holding baseline surface salt fluxes fixed restores clean monotonic Southern Ocean dynamics.
+\textbf{(2)~Regime geometry:} under fixed hydrology, the D--O oscillating corridor aligns with constant $\tau/\Kgm$ in wind--eddy space, and stadial fraction largely collapses onto the noise-free Nordic overturning strength.
+\textbf{(3)~Eddy compensation:} calibrating the Visbeck et al.\ (1997) closure ($l_{\mathrm{cal}}=162.7\,$km) together with the prognostic channel surface yields $K_{\mathrm{vis}}\propto\tau^{0.56}$ ($512\to 977\,\mathrm{m}^2\,\mathrm{s}^{-1}$ over $\tau=0.05\text{--}0.15\,\mathrm{N\,m}^{-2}$), cutting wind amplification of interstadial duration by more than a factor of three ($31\times \to 10\times$) while rendering Antarctic Bottom Water (AABW) transport nearly invariant ($5.0$--$6.7\Sv$). Along a full-compensation trajectory ($\Kgm\propto\tau$), wind leverage over D--O pacing vanishes almost entirely.
+\end{minipage}}
+
+%=====================================================================
+\section{Scientific Context and Central Question}
+%=====================================================================
+
+Millennial-scale Dansgaard--Oeschger (D--O) oscillations during the last glacial period exhibit abrupt Greenland warmings followed by gradual cooling into cold stadials, during which proxy reconstructions indicate a weakened, shallower—but still active—AMOC, with full collapse mainly confined to Heinrich stadials (Rahmstorf, 2002; B\"ohm et al., 2015; Henry et al., 2016). Two influential theoretical strands explain complementary aspects of this variability:
+\begin{itemize}
+\item \textbf{Nonlinear-EOS / sea-ice relaxation oscillations:} Nadeau, Jansen \& Gr\'egorio (2025, NJG25) showed in an idealized GCM and a 3-box model that reduced thermal expansion at low temperature (Winton, 1997) combined with sea-ice insulation creates a global-cooling window of noise-driven D--O oscillations. However, their 3-box model contains only one northern sinking box and omits the Southern Ocean channel, AABW, and vertical basin stratification.
+\item \textbf{Southern Ocean wind control:} Buizert \& Schmittner (2015) argued from coupled EMIC runs (UVic ESCM) that stronger Southern Ocean westerlies and Southern Ocean warming deepen the pycnocline, raise the AMOC collapse threshold, and substantially lengthen D--O interstadials. However, coarse-resolution models with fixed Gent--McWilliams diffusivity ($\Kgm$) under-represent mesoscale \emph{eddy compensation} (Marshall et al., 2012; Mak et al., 2018), whereby eddy-induced southward transport intensifies alongside wind-driven Ekman transport and buffers residual overturning against wind shifts.
+\end{itemize}
+
+This report bridges both strands in a vertically resolved channel--basin model (\texttt{pycno.nv}) to answer two focused questions: \textbf{(i)} how do Southern Ocean wind stress $\tau$ and eddy diffusivity $\Kgm$ jointly structure the D--O regime space once surface freshwater fluxes are cleanly separated from ocean dynamics, and \textbf{(ii)} how strongly does self-consistent eddy compensation (Visbeck closure plus a prognostic channel surface) blunt wind control over D--O pacing and abyssal circulation?
+
+%=====================================================================
+\section{Model Architecture and Core Equations}
+%=====================================================================
+
+The model extends the Nikurashin \& Vallis (2011, 2012) and Jansen \& Nadeau (2016) channel--basin framework to prognostic temperature and salinity ($N_z=80$ uniform levels over depth $H=4000\,$m, $\Delta z=50\,$m, time step $\Delta t=30\,$days). As sketched in Fig.~\ref{fig:sketch}, four coupled ocean components interact: a diagnostic Southern Ocean channel ($L_c=2000\,$km, $W_c=10^4\,$km) with a prognostic surface buoyancy layer $b_s(y,t)$ and salt-conserving channel box $S_c(t)$; a basin column ($A_B=10^{14}\,\mathrm{m}^2$, $\kappa_B=3\times10^{-5}\,\mathrm{m}^2\,\mathrm{s}^{-1}$); an ice-free \emph{subpolar} sinking column ($A_{sp}=10^{13}\,\mathrm{m}^2$) supporting the shallow stadial AMOC; and a \emph{Nordic} sinking column ($A_N=10^{13}\,\mathrm{m}^2$) with sea-ice insulation and stochastic atmospheric temperature forcing.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.84, every node/.style={font=\footnotesize}]
+  % Domain panels
+  \fill[aabw!6] (0,0) rectangle (4.3,3.35);
+  \fill[gray!5] (4.3,0) rectangle (9.8,3.35);
+  \fill[subp!7] (9.8,0) rectangle (12.1,3.35);
+  \fill[nadw!7] (12.1,0) rectangle (14.6,3.35);
+
+  % Outer frame and column dividers
+  \draw[thick] (0,0) rectangle (14.6,3.35);
+  \draw[dashed,gray!70] (4.3,0) -- (4.3,3.35);
+  \draw[dashed,gray!70] (9.8,0) -- (9.8,3.35);
+  \draw[dashed,gray!70] (12.1,0) -- (12.1,3.35);
+
+  % Sea ice cap on Nordic column
+  \fill[icecol!65] (12.14,3.17) rectangle (14.56,3.35);
+  \draw[icecol!90!black,thick] (12.14,3.17) -- (14.56,3.17);
+
+  % Top atmospheric forcing labels (cleanly separated)
+  \draw[-{Stealth[length=5pt]},thick,accent] (0.5,3.62) -- (3.8,3.62) node[midway,above,font=\scriptsize] {Westerlies $\tau$ (Ekman)};
+  \node[above,font=\scriptsize,color=muted] at (7.05,3.38) {Basin $T_B^*$, $S_B$};
+  \node[above,font=\tiny\bfseries,color=subp!80!black] at (10.85,3.38) {Ice-free $T_{sp}^*$};
+  \node[above,font=\tiny\bfseries,color=icecol!60!black] at (13.45,3.38) {Sea ice + noise $T_N^*$};
+
+  % Isopycnals sloping across SO channel and flat in basin
+  \draw[gray!70,thick] (3.1,3.30) to[out=-38,in=180] (4.3,2.45) -- (9.8,2.45);
+  \draw[gray!70,thick] (1.8,3.30) to[out=-48,in=180] (4.3,1.62) -- (9.8,1.62);
+  \draw[gray!70,thick] (0.5,3.30) to[out=-62,in=180] (4.3,0.78) -- (9.8,0.78);
+  \node[font=\tiny,color=gray!75!black,fill=aabw!6,inner sep=1pt] at (3.25,1.88) {$s=|z|/(L_c-y_o)$};
+
+  % Prognostic surface layer b_s(y,t)
+  \draw[accent,very thick] (0,3.30) -- (4.3,3.30);
+  \node[font=\tiny\bfseries,color=accent,fill=white,inner sep=1pt] at (2.15,3.06) {Prognostic $b_s(y,t)$};
+
+  % Upper NADW / Nordic cell (red)
+  \draw[-{Stealth[length=5pt]},very thick,nadw] (4.5,2.92) -- (13.35,2.92) -- (13.35,1.18) -- (4.5,1.18);
+  \node[font=\scriptsize\bfseries,color=nadw,fill=nadw!7,inner sep=1pt] at (13.35,2.08) {$\psi_{\mathrm{north}}$};
+  \node[font=\tiny,color=nadw,below] at (13.35,1.15) {deep NADW};
+
+  % Subpolar shallow cell (orange)
+  \draw[-{Stealth[length=5pt]},very thick,subp] (4.5,2.62) -- (10.95,2.62) -- (10.95,1.76) -- (4.5,1.76);
+  \node[font=\scriptsize\bfseries,color=subp!90!black,fill=subp!7,inner sep=1pt] at (10.95,2.20) {$\psi_{sp}$};
+  \node[font=\tiny,color=subp!90!black,below] at (10.95,1.72) {stadial cell};
+
+  % Channel upper-cell return carrying S_c
+  \draw[-{Stealth[length=5pt]},thick,nadw!80!black,dashed] (1.6,2.80) -- (4.3,2.80);
+  \node[font=\tiny,color=nadw!80!black,fill=white,inner sep=1pt] at (2.85,2.56) {upper return ($S_c$)};
+
+  % AABW cell (blue)
+  \draw[-{Stealth[length=5pt]},very thick,aabw] (0.38,2.90) to[out=-85,in=180] (1.35,0.34) -- (9.3,0.34) -- (9.3,0.92) -- (3.0,0.92);
+  \node[font=\scriptsize\bfseries,color=aabw,fill=gray!5,inner sep=1pt] at (6.9,0.61) {AABW cell ($-\min\psi_S$)};
+  \node[font=\tiny,color=aabw,fill=white,inner sep=1.2pt,align=center] at (1.55,0.64) {Brine: $S_c+\gamma|\Delta T|$};
+
+  % Basin vertical advection & diffusion (placed in clear gap between 1.18 and 2.45)
+  \draw[-{Stealth[length=4pt]},thick,gray!80!black] (6.15,1.30) -- (6.15,2.34);
+  \node[right,font=\tiny,fill=gray!5,inner sep=1pt,align=left] at (6.22,1.98) {$W=\psi_N-\psi_S$\\$\kappa_B \partial_{zz}$};
+
+  % Two-way gyre exchanges
+  \draw[{Stealth[length=4pt]}-{Stealth[length=4pt]},thick,teal!80!black] (9.35,2.77) -- (10.25,2.77);
+  \node[font=\tiny,color=teal!80!black,fill=white,inner sep=0.8pt] at (9.8,3.12) {$q_{sp},\, q_N$};
+
+  % Channel salt box badge
+  \draw[rounded corners=2pt,fill=white,draw=aabw!75] (0.22,1.28) rectangle (2.25,1.92);
+  \node[font=\tiny,align=center,color=aabw!90!black] at (1.235,1.60) {\textbf{Salt box} $S_c(t)$\\$V_c=W_c L_c H$};
+
+  % Region labels along bottom
+  \node[below,font=\scriptsize\bfseries] at (2.15,-0.05) {Southern Ocean Channel};
+  \node[below,font=\scriptsize\bfseries] at (7.05,-0.05) {Basin Interior ($A_B$)};
+  \node[below,font=\scriptsize\bfseries] at (10.95,-0.05) {Subpolar ($A_{sp}$)};
+  \node[below,font=\scriptsize\bfseries] at (13.35,-0.05) {Nordic ($A_N$)};
+\end{tikzpicture}
+\caption{Conceptual sketch of the \texttt{pycno.nv} glacial D--O configuration. Residual channel flow $\psiS$ balances northward Ekman drift against eddy slumping ($\Kgm s$), coupled to a prognostic surface layer $b_s(y,t)$ and a salt-conserving channel box $S_c(t)$ supplying both brined AABW and upper-cell return salinity. In the north, an ice-free subpolar cell ($\psi_{sp}$) maintains a 4--5\,Sv stadial AMOC when sea-ice insulation caps the Nordic column ($\psi_{\mathrm{north}}$).}
+\label{fig:sketch}
+\end{figure}
+
+\textbf{Governing equations.} Streamfunctions represent northward volume transport above depth $z$ ($\psi(0)=\psi(-H)=0$). In the Southern Ocean channel, residual overturning is the difference between Ekman and GM eddy transport:
+\begin{equation}
+  \psiS(z) = W_c\!\left(\frac{\tau}{\rho_0 |f_c|} - \Kgm\, s(z)\right), \qquad
+  s(z) = \frac{|z|}{\max(L_c - y_o(b_B),\, 0.05 L_c)},
+  \label{eq:psiS}
+\end{equation}
+where $y_o$ is the outcrop latitude satisfying $b_s(y_o)=b_B(z)$ (and $\psiS=0$ for $b_B < b_{\mathrm{south}}$). The channel surface mixed layer ($h_m=50\,$m, $\tau_s=120\,$days) evolves prognostically as
+\begin{equation}
+  \frac{\partial b_s}{\partial t} = -\frac{\psi_{\mathrm{res}}(y)}{W_c h_m}\frac{\partial b_s}{\partial y} + \frac{b^*(y) - b_s}{\tau_s},
+  \label{eq:bs}
+\end{equation}
+allowing outcrops to shift north and isopycnals to steepen when winds intensify (Marshall \& Radko, 2003). For the eddy diffusivity $\Kgm$, we compare constant $\Kgm$ against the depth-averaged Visbeck et al.\ (1997) closure over the upper $2000\,$m:
+\begin{equation}
+  K_{\mathrm{vis}} = \alpha\, l^2 \big\langle N\,|s| \big\rangle_{0\text{--}2000\,\mathrm{m}}, \qquad N^2 = \frac{\partial b_B}{\partial z}, \quad \alpha = 0.015.
+  \label{eq:visbeck}
+\end{equation}
+In the north, each sinking column $i\in\{\mathrm{north},\mathrm{sp}\}$ obeys thermal wind with the basin, and the basin feels their sum:
+\begin{equation}
+  \frac{\partial^2 \psi_i}{\partial z^2} = -\frac{c_i}{f_i}\,\big(b_B - b_i\big), \qquad \psiN = \psi_{\mathrm{north}} + \psi_{\mathrm{sp}}.
+  \label{eq:tw}
+\end{equation}
+Buoyancy follows the simplified nonlinear equation of state of Roquet et al.\ (2015) referenced to the surface ($z_r=0$), where $\alpha_T$ drops from $2.4\times10^{-4}\,\mathrm{K}^{-1}$ at $18\,^\circ\mathrm{C}$ to $6.5\times10^{-5}\,\mathrm{K}^{-1}$ at $0\,^\circ\mathrm{C}$ so salinity controls cold-water density; convective adjustment is iterated on recomputed $b(T,S)$ to account for cabbeling, and ocean temperature is floored at $-1.8\,^\circ\mathrm{C}$. Following NJG25, northern heat loss is damped by sea ice via $\exp[-c\,\max(T_f-T_{N,0},0)^4]$ ($T_f=3.5\,^\circ\mathrm{C}$, $c=0.006\,\mathrm{K}^{-4}$, restoring $\tau_N=125\,$days). Surface-intensified two-way gyre exchanges ($Q=5\Sv$, $d=300\,$m) connect the basin to both northern columns. Finally, a prognostic channel salt box ($V_c=W_c L_c H=8\times10^{16}\,\mathrm{m}^3$) closes the global salt budget:
+\begin{equation}
+  V_c\frac{dS_c}{dt} = F_c - \sum_k u_{S,k}\, S_{\mathrm{in},k}, \qquad S_{\mathrm{AABW}} = S_c + \gamma\,\max(-\Delta T,0),
+  \label{eq:saltbox}
+\end{equation}
+with Antarctic brine rejection $\gamma = 0.2\,\mathrm{psu\,K}^{-1}$ ($T_{\mathrm{AABW}}=-1.8\,^\circ\mathrm{C}$). Crucially, upper-cell water entering the basin carries $S_c$, supplying a natural restoring timescale $\sim V_c/\psi_{\mathrm{upper}}$ that eliminates multi-millennial salt drift ($|\Delta S_c|\le 0.03\,$psu over $20\,$kyr).
+
+%=====================================================================
+\section{Experimental Design and the Mixed-BC Hydrology Confounder}
+%=====================================================================
+
+\subsection{Baseline Glacial D--O State and Stadial Definition}
+Global cooling $\Delta T$ shifts all three column surface targets ($T_B^*=18+\Delta T$, $T_{sp}^*=6+\Delta T$, $T_N^*=2+\Delta T\,^\circ\mathrm{C}$). With surface-restored spin-up ($8000\,$yr) followed by mixed boundary conditions and 15-yr AR(1) red noise on $T_N^*$ (amplitude matched in buoyancy to NJG25), the D--O oscillating window spans $\Delta T = -6.0$ to $-7.25\,^\circ\mathrm{C}$. We select $\Delta T = -6.5\,^\circ\mathrm{C}$ as the reference state, where stadial and interstadial occupancy are nearly balanced (3-seed mean stadial fraction $0.44\pm0.03$, $109$ events per $20\,$kyr, mean stadial $79\,$yr, interstadial $102\,$yr, total AMOC $5.7/7.5\Sv$, Nordic cell $1.1/3.4\Sv$). Because subpolar convection persists at $4$--$5\Sv$ during stadials, stadials are diagnosed directly from the 25-yr running mean of Nordic mixed-layer depth (onset $\le 100\,$m, recovery $\ge 300\,$m).
+
+\subsection{Why Per-Point Spin-Up Fluxes Distort Southern Ocean Experiments}
+A critical methodological finding emerged when mapping $(\tau,\Kgm)$ on a $5\times 5$ grid ($\tau\in[0.05,0.15]\,\mathrm{N\,m}^{-2}$, $\Kgm\in[400,1600]\,\mathrm{m}^2\,\mathrm{s}^{-1}$, seed 0, $20\,$kyr per run). Under the naive \emph{per-point hydrology} protocol, each $(\tau,\Kgm)$ point undergoes its own restored spin-up before switching to mixed boundary conditions. Stronger wind or weaker $\Kgm$ drives a stronger restored AMOC (up to $16.2\Sv$ at $\tau=0.15, \Kgm=400$), advecting more salty basin water northward; salinity restoring to $S_N^*=35.0$ therefore diagnoses a \textbf{larger fixed northern freshwater input} ($+0.010$ to $+0.026\Sv$ above baseline in each northern column). Conversely, weak wind / strong eddies diagnose $-0.012$ to $-0.024\Sv$ less freshwater.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.55\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology.png}
+\caption{Hydrology protocol test along the wind-stress ($\Kgm=800\,\mathrm{m}^2\,\mathrm{s}^{-1}$, left) and eddy-diffusivity ($\tau=0.10\,\mathrm{N\,m}^{-2}$, right) transects at $\Delta T=-6.5\,^\circ\mathrm{C}$ (seed 0, $20\,$kyr). Dashed grey: per-point restored spin-up fluxes. Solid blue: baseline surface salt fluxes held fixed across all points after an $8000\,$yr noise-free re-equilibration.}
+\label{fig:test0}
+\end{figure}
+
+To separate ocean dynamics from these spin-up flux differences, we ran a \emph{fixed-hydrology} protocol: the baseline point ($\tau=0.10, \Kgm=800$) is spun up once ($8000\,$yr), switched to mixed boundary conditions, and copied to every target $(\tau,\Kgm)$ while keeping all four baseline salt fluxes fixed. Each copy re-equilibrates for $8000\,$yr without noise (all 25 points reach steady interstadial equilibria with AMOC drift $0.00\Sv$ and $|dS_c/dt|<4\times10^{-4}\,\mathrm{psu\,kyr}^{-1}$), followed by $20\,$kyr with red noise.
+
+Figure~\ref{fig:test0} shows how dramatic the confounder is. Under per-point hydrology (grey dashed), high $\tau$ or low $\Kgm$ appeared to lock the Nordic column into multi-millennial stadials (stadial fraction $0.56$ at $\tau=0.15$, $0.93$ at $\Kgm=400$, and $0.99$ with $5856\,$yr stadials at $\tau=0.15, \Kgm=400$). Under fixed baseline hydrology (blue solid), that reversal vanishes completely: stadial fraction drops monotonically from $0.91$ to $0.01$ across $\tau=0.05\to0.15$ and rises monotonically from $0.01$ to $0.89$ across $\Kgm=400\to1600$, while interstadial duration increases by over an order of magnitude ($48\to1510\,$yr). Freshwater differences of just $0.01$--$0.03\Sv$ were sufficient to invert the apparent Southern Ocean response—demonstrating that mixed-BC parameter studies must hold surface freshwater fluxes fixed.
+
+%=====================================================================
+\section{Fixed-Hydrology \texorpdfstring{$(\tau,\Kgm)$}{(tau, K\_gm)} Regime Map and Eddy-Compensation Geometry}
+%=====================================================================
+
+Extending the fixed-hydrology protocol to the full $5\times 5$ grid (Fig.~\ref{fig:map}) exposes the complete wind--eddy structure of glacial D--O variability:
+\begin{itemize}
+\item \textbf{Monotonic opposing levers:} Across every row, stronger $\Kgm$ suppresses the upper cell, expands AABW, and pushes the Nordic column toward stadials. Across every column, stronger $\tau$ intensifies the upper cell, shrinks AABW, and shifts the system toward long interstadials ($500$--$2180\,$yr).
+\item \textbf{Diagonal oscillating corridor:} Frequent D--O switching (stadial fraction $0.2$--$0.6$, up to $113$--$123$ events per $20\,$kyr) is confined to a narrow diagonal ridge running roughly along constant $\tau/\Kgm$ (orange dashed line in Fig.~\ref{fig:map}).
+\item \textbf{Cancellation under full eddy compensation:} Comparing the \emph{horizontal} constant-$\Kgm$ slice ($\Kgm=800$, representing coarse-resolution models like Buizert \& Schmittner, 2015) against the \emph{diagonal} scaling ($\Kgm\propto\tau^{\sim 1.2}$, from $0.05/400$ to $0.15/1600$, representing eddy-saturated Southern Ocean dynamics) yields a striking contrast. Whereas constant $\Kgm$ drives a $31\times$ surge in interstadial duration ($48\to1510\,$yr) and drops stadial fraction from $0.91$ to $0.01$, moving along the diagonal keeps stadial fraction pinned inside the oscillating band ($0.79\to0.57\to0.41\to0.52\to0.76$) and holds interstadials flat at $52$--$106\,$yr, even as AABW expands from $3.2$ to $16.9\Sv$.
+\end{itemize}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.80\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology_map.png}
+\caption{Full $5\times 5$ Southern Ocean regime map under fixed baseline hydrology ($\Delta T=-6.5\,^\circ\mathrm{C}$, seed 0, $20\,$kyr per point after $8000\,$yr noise-free re-equilibration). Orange dashed line: constant-ratio full eddy compensation ($\Kgm\propto\tau$). Red solid curve with circles: equilibrated Visbeck diffusivity $K_{\mathrm{eq}}(\tau)$ from Section~5.}
+\label{fig:map}
+\end{figure}
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.65\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology_collapse.png}
+\caption{Stadial fraction across all 25 fixed-hydrology points plotted against the noise-free equilibrated Nordic cell (left) and total AMOC (right). Colour indicates wind stress $\tau$; marker size indicates $\Kgm$.}
+\label{fig:collapse}
+\end{figure}
+
+\textbf{Primary and secondary physical controls.} Plotting all 25 stadial fractions against the noise-free equilibrium overturning (Fig.~\ref{fig:collapse}) shows that $\tau$ and $\Kgm$ act predominantly through a single intermediate variable—the background Nordic overturning strength: the climate is mostly stadial below $\sim 3\Sv$ and mostly interstadial above $\sim 4\Sv$. Yet a clear secondary spread appears along the transition: three points with virtually identical noise-free Nordic overturning ($3.4$--$3.5\Sv$) span stadial fractions from $0.79$ ($\tau=0.05,\Kgm=400$) to $0.41$ ($0.10,800$) to $0.11$ ($0.15,1128$). Inspecting the re-equilibrated states explains this spread: moving from $(0.05,400)$ to $(0.15,1128)$, the channel box salinity rises from $34.53$ to $34.82\,$psu (making the upper-cell return flow saltier) while AABW strengthens from $3.2$ to $7.7\Sv$ and cools the deep basin from $-1.12$ to $-1.54\,^\circ\mathrm{C}$—both of which stabilize Nordic convection against noise-induced halocline capping.
+
+%=====================================================================
+\section{Self-Consistent Eddy Compensation: Visbeck + Flux Surface}
+%=====================================================================
+
+To evaluate where a physically based eddy closure sits between the constant-$\Kgm$ limit and full $\Kgm\propto\tau$ compensation, we ran the fixed-hydrology wind transect ($\tau=0.05\text{--}0.15\,\mathrm{N\,m}^{-2}$) with the Visbeck closure (Eq.~\ref{eq:visbeck}) coupled to the prognostic channel surface (Eq.~\ref{eq:bs}).
+
+\textbf{Baseline calibration.} The default mixing length $l=182.9\,$km (calibrated for a warm linear-EOS control) gives $K=1011.3\,\mathrm{m}^2\,\mathrm{s}^{-1}$ on the cold glacial D--O state ($26\%$ above the $800\,\mathrm{m}^2\,\mathrm{s}^{-1}$ baseline). Rescaling once via $l_{\mathrm{cal}} = l_0\sqrt{800/1011.3} = 162.7\,$km anchors Visbeck at exactly $K_{\mathrm{eq}}=800.0\,\mathrm{m}^2\,\mathrm{s}^{-1}$ at $\tau=0.10$ (middle red dot in Fig.~\ref{fig:map}), ensuring zero initial shock from the baseline spin-up.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.88\textwidth]{so_visbeck/fig_so_visbeck.png}
+\caption{Fixed-hydrology wind-stress transect comparing calibrated Visbeck + flux channel surface (red solid, $l_{\mathrm{cal}}=162.7\,$km) against constant $\Kgm=800\,\mathrm{m}^2\,\mathrm{s}^{-1}$ (grey dashed) at $\Delta T=-6.5\,^\circ\mathrm{C}$ (seed 0, $20\,$kyr).}
+\label{fig:visbeck}
+\end{figure}
+
+\begin{table}[htbp]
+\centering\footnotesize
+\setlength{\tabcolsep}{4.8pt}
+\begin{tabular}{@{}c|rrrrr|rrrrrr|rrrr@{}}
+\toprule
+ & \multicolumn{5}{c|}{\textbf{Constant $\Kgm=800$} ($\beta=0$)} & \multicolumn{6}{c|}{\textbf{Visbeck + flux} ($\beta\approx 0.56$)} & \multicolumn{4}{c}{\textbf{Diagonal} ($\beta\approx 1.2$)} \\
+$\tau$ & st.fr & stad & inter & AMOC & AABW & $K_{\mathrm{eq}}/\bar{K}$ & st.fr & stad & inter & AMOC & AABW & $\Kgm$ & st.fr & inter & AABW \\
+\midrule
+0.050 & 0.91 & 478 &   48 &  5.1 & 10.4 & 512 / 528 & 0.86 & 377 &  64 & 5.9 & 5.6 &  400 & 0.79 &  77 &  3.2 \\
+0.075 & 0.83 & 279 &   58 &  5.7 &  8.5 & 651 / 686 & 0.75 & 242 &  78 & 6.2 & 6.3 &  568 & 0.57 & 106 &  4.0 \\
+0.100 & 0.41 &  72 &  103 &  6.8 &  6.1 & 800 / 829 & 0.47 &  78 &  89 & 6.6 & 6.7 &  800 & 0.41 & 103 &  6.1 \\
+0.125 & 0.04 &  21 &  464 &  8.4 &  4.0 & 916 / 926 & 0.15 &  28 & 154 & 7.4 & 6.2 & 1128 & 0.52 &  75 & 10.1 \\
+0.150 & 0.01 &  24 & 1510 & 10.4 &  2.7 & 977 / 981 & 0.03 &  23 & 633 & 8.7 & 5.0 & 1600 & 0.76 &  52 & 16.9 \\
+\bottomrule
+\end{tabular}
+\caption{Quantitative comparison of the three eddy-compensation regimes at $\Delta T=-6.5\,^\circ\mathrm{C}$ (fixed baseline hydrology, seed 0, $20\,$kyr). Units: $\tau$ in $\mathrm{N\,m}^{-2}$; $K$ in $\mathrm{m}^2\,\mathrm{s}^{-1}$; stadial/interstadial lengths in yr; AMOC and AABW in Sv.}
+\label{tab:regimes}
+\end{table}
+
+Figure~\ref{fig:visbeck} and Table~\ref{tab:regimes} reveal three robust physical effects of coupling Visbeck to a prognostic channel surface:
+\begin{enumerate}[nosep,leftmargin=1.4em]
+\item \textbf{Strong activation of Visbeck by moving outcrops:} With a fixed linear channel surface, Visbeck $K$ varied by only $\pm 3\%$ across $\tau=0.05\text{--}0.15$ because outcrop positions could not move and thermocline deepening reduced $N$. Once $b_s(y,t)$ evolves prognostically (Eq.~\ref{eq:bs}), stronger winds push cold water northward, steepening $s(z)$ and driving nearly a \textbf{factor-of-two increase} in $K_{\mathrm{vis}}$ ($512\to977\,\mathrm{m}^2\,\mathrm{s}^{-1}$ in equilibrium; $528\to981\,\mathrm{m}^2\,\mathrm{s}^{-1}$ noisy mean), corresponding to an effective scaling $K_{\mathrm{vis}}\propto\tau^{\beta}$ with $\beta\approx 0.56$--$0.59$.
+\item \textbf{Threefold reduction in wind amplification of interstadials:} On the $(\tau,\Kgm)$ map (Fig.~\ref{fig:map}), the red Visbeck trajectory bends halfway between the vertical constant-$\Kgm$ line and the orange $\Kgm\propto\tau$ full-compensation line. Consequently, across the $3\times$ wind range, interstadial duration increases by only $9.9\times$ ($64\to633\,$yr) instead of $31.5\times$ ($48\to1510\,$yr). At $\tau=0.125\,\mathrm{N\,m}^{-2}$, Visbeck cuts interstadial length by a factor of three ($464\to154\,$yr) and keeps stadial fraction at $0.15$ instead of $0.04$.
+\item \textbf{Abyssal eddy compensation and mild stadial feedback:} Most remarkably, Visbeck renders the \textbf{AABW cell nearly invariant to Southern Ocean wind stress}: AABW stays within $5.0$--$6.7\Sv$ (and deep-basin temperature within $-1.51$ to $-1.32\,^\circ\mathrm{C}$) across a $3\times$ wind change, compared with a $7.7\Sv$ collapse ($10.4\to2.7\Sv$, $T_{\mathrm{deep}}:-1.75\to-0.95\,^\circ\mathrm{C}$) at constant $\Kgm$. Finally, at the reference $\tau=0.10$, noisy mean $\bar{K}=829\,\mathrm{m}^2\,\mathrm{s}^{-1}$ exceeds $K_{\mathrm{eq}}=800\,\mathrm{m}^2\,\mathrm{s}^{-1}$ and nudges stadial fraction from $0.41$ to $0.47$, reflecting a weak positive feedback in which stadial pycnocline shoaling steepens channel slopes and raises $K_{\mathrm{vis}}$.
+\end{enumerate}
+
+%=====================================================================
+\section{Synthesis, Implications, and Next Steps}
+%=====================================================================
+
+Figure~\ref{fig:synthesis} synthesizes our central result: Southern Ocean wind leverage over glacial D--O variability is not a fixed constant, but a strong decreasing function of the mesoscale eddy-compensation exponent $\beta$ in $\Kgm\propto\tau^\beta$.
+
+\begin{figure}[htbp]
+\centering
+\begin{tikzpicture}[scale=0.78, every node/.style={font=\footnotesize}]
+  % Regime plane background
+  \fill[nadw!10] (0,2.55) -- (5.4,2.55) -- (0,0) -- cycle;
+  \fill[aabw!12] (0,0) -- (5.4,0) -- (5.4,2.55) -- cycle;
+  % Diagonal oscillating corridor
+  \fill[subp!28] (0.0,0.0) -- (1.15,0.0) -- (5.4,1.98) -- (5.4,2.55) -- (4.1,2.55) -- (0.0,0.65) -- cycle;
+
+  \draw[thick,-{Stealth[length=5pt]}] (0,0) -- (5.8,0) node[right] {$\log \Kgm$};
+  \draw[thick,-{Stealth[length=5pt]}] (0,0) -- (0,2.9) node[above] {Wind stress $\tau$};
+
+  % Reference point
+  \coordinate (ref) at (2.7,1.27);
+
+  % Three trajectories
+  \draw[very thick,dashed,gray!70!black,-{Stealth[length=5pt]}] (2.7,0.22) -- (2.7,2.42);
+  \draw[very thick,nadw,-{Stealth[length=5pt]}] (1.72,0.22) .. controls (2.35,0.88) and (2.95,1.65) .. (3.35,2.42);
+  \draw[very thick,subp!90!black,densely dashed,-{Stealth[length=5pt]}] (0.60,0.22) -- (4.80,2.42);
+
+  \fill[black] (ref) circle (2.6pt);
+  \node[below right,font=\scriptsize] at (2.72,1.22) {ref.};
+
+  % Regime labels (cleanly positioned inside regions)
+  \node[font=\tiny\bfseries,color=nadw!80!black,align=center] at (1.28,2.08) {Interstadial\\(long GI,\\weak AABW)};
+  \node[font=\scriptsize\bfseries,color=aabw!90!black,align=center] at (4.35,0.52) {Stadial\\(strong AABW)};
+  \node[font=\tiny\bfseries,color=subp!70!black,rotate=25,fill=subp!28,inner sep=0.8pt] at (4.22,1.90) {D--O corridor ($\tau/\Kgm\!\approx\!\text{const}$)};
+
+  % Callout legend on right (widened to fit cleanly)
+  \begin{scope}[xshift=6.6cm,yshift=0.05cm]
+    \draw[rounded corners=3pt,fill=gray!4,draw=gray!45] (0,0) rectangle (9.6,2.50);
+    \node[anchor=west,font=\footnotesize\bfseries,color=accent] at (0.25,2.20) {Eddy-compensation exponent $\Kgm \propto \tau^{\beta}$};
+
+    \draw[very thick,dashed,gray!70!black] (0.3,1.70) -- (1.05,1.70);
+    \node[anchor=west,font=\scriptsize] at (1.2,1.70) {\textbf{$\beta = 0$} (constant $\Kgm$, coarse GCMs / BS15):};
+    \node[anchor=west,font=\scriptsize,color=muted] at (1.2,1.42) {crosses corridor $\Rightarrow$ \textbf{$31\times$ interstadial swing}, large AABW drop};
+
+    \draw[very thick,nadw] (0.3,0.98) -- (1.05,0.98);
+    \node[anchor=west,font=\scriptsize] at (1.2,0.98) {\textbf{$\beta \approx 0.56$} (Visbeck + flux surface, \texttt{pycno.nv}):};
+    \node[anchor=west,font=\scriptsize,color=muted] at (1.2,0.70) {partial deflection $\Rightarrow$ \textbf{$10\times$ swing ($>3\times$ weaker)}, AABW flat};
+
+    \draw[very thick,subp!90!black,densely dashed] (0.3,0.28) -- (1.05,0.28);
+    \node[anchor=west,font=\scriptsize] at (1.2,0.28) {\textbf{$\beta \approx 1$} (GEOMETRIC / eddy-resolving): parallel $\Rightarrow$ \textbf{cancelled}};
+  \end{scope}
+\end{tikzpicture}
+\caption{Conceptual synthesis in $(\log \Kgm, \tau)$ space showing how the eddy-compensation exponent $\beta$ determines the angle at which a wind-stress shift crosses the constant-$\tau/\Kgm$ D--O oscillating corridor.}
+\label{fig:synthesis}
+\end{figure}
+
+\textbf{Implications for paleoclimate modeling.}
+\begin{itemize}
+\item \textbf{Reconciling Buizert \& Schmittner (2015) with eddy-resolving oceanography:} Our fixed-hydrology constant-$\Kgm$ transect confirms Buizert \& Schmittner's (2015) mechanism in a spontaneously oscillating nonlinear-EOS/sea-ice D--O model. However, because coarse-resolution EMICs fix $\Kgm$ ($\beta=0$), they likely represent an \emph{upper bound} on Southern Ocean wind control of D--O interstadial length. Even a classical Visbeck closure ($\beta\approx 0.56$) cuts wind leverage by over a factor of three, and strongly eddy-compensated Southern Ocean regimes ($\beta\to 1$; Mak et al., 2018) nearly eliminate wind control over D--O pacing while shifting the wind response into abyssal AABW overturning instead.
+\item \textbf{Hydrology sensitivity under mixed boundary conditions:} A $0.01$--$0.03\Sv$ change in northern freshwater input is large enough to overwhelm a $50\%$ change in Southern Ocean wind stress. Any mixed-BC Southern Ocean sensitivity experiment that re-diagnoses spin-up salinity restoring fluxes risks confounding ocean dynamics with an artificial hydrological feedback.
+\end{itemize}
+
+\textbf{Caveats and next steps.} Several idealizations remain: the model has a single basin (no Indo-Pacific), an instantaneous channel response (no multi-decadal Southern Ocean adjustment memory), and cold-edge interstadials shorter than long MIS\,3 Greenland interstadials (a shared property of NJG25-class noise-driven models). Three compact follow-ups build directly on these results:
+\begin{itemize}
+\item \textbf{Stronger eddy compensation:} repeat the 5-point Visbeck transect with weaker channel air--sea coupling ($\tau_s=720\,$days) and test a GEOMETRIC energy-budget closure ($\beta\to 1$), plus multi-seed (seeds 1--2) checks along the diagonal corridor.
+\item \textbf{Antarctic brine sensitivity:} sweep $\gamma$ (\texttt{aabw\_brine\_per\_degree}) under fixed hydrology and Visbeck eddies to separate Antarctic sea-ice buoyancy control from westerly wind control.
+\item \textbf{Phase 2 --- Heinrich events:} apply compensated subpolar freshwater pulses (\texttt{freshwater\_flux\_subpolar}, with and without \texttt{subpolar\_sea\_ice}) across the constant-$\Kgm$ and Visbeck regimes to test whether eddy compensation similarly buffers the Heinrich collapse threshold and post-Heinrich overshoot.
+\end{itemize}
+
+%=====================================================================
+\section*{References}
+%=====================================================================
+\scriptsize
+\begin{multicols}{2}
+\begin{itemize}[leftmargin=0pt,label={},itemsep=0.6pt]
+\item B\"ohm, E., et al.\ (2015). Strong and deep Atlantic meridional overturning circulation during the last glacial cycle. \emph{Nature}, 517, 73--76.
+\item Buizert, C., \& Schmittner, A.\ (2015). Southern Ocean control of glacial AMOC stability and Dansgaard--Oeschger interstadial duration. \emph{Paleoceanography}, 30, 1595--1612.
+\item Henry, L.\ G., et al.\ (2016). North Atlantic ocean circulation and abrupt climate change during the last glaciation. \emph{Science}, 353, 470--474.
+\item Jansen, M.\ F., \& Nadeau, L.-P.\ (2016). The effect of Southern Ocean surface buoyancy loss on the deep-ocean circulation and stratification. \emph{J.\ Phys.\ Oceanogr.}, 46, 3455--3470.
+\item Mak, J., Maddison, J.\ R., Marshall, D.\ P., \& Munday, D.\ R.\ (2018). Implementation of a geometrically informed and energetically constrained mesoscale eddy parameterization in an ocean circulation model. \emph{J.\ Phys.\ Oceanogr.}, 48, 2363--2382.
+\item Marshall, D.\ P., Maddison, J.\ R., \& Berloff, P.\ S.\ (2012). A framework for parameterizing eddy potential vorticity fluxes. \emph{J.\ Phys.\ Oceanogr.}, 42, 539--557.
+\item Marshall, J., \& Radko, T.\ (2003). Residual-mean solutions for the Antarctic Circumpolar Current and its associated overturning circulation. \emph{J.\ Phys.\ Oceanogr.}, 33, 2341--2354.
+\item Nadeau, L.-P., Jansen, M.\ F., \& Gr\'egorio, S.\ (2025). A simple model for global temperature control on Dansgaard--Oeschger oscillations. \emph{J.\ Climate}, 38, 3169--3181.
+\item Nikurashin, M., \& Vallis, G.\ (2011, 2012). A theory of deep stratification / interhemispheric meridional overturning circulation. \emph{J.\ Phys.\ Oceanogr.}, 41, 485--502; 42, 1652--1667.
+\item Rahmstorf, S.\ (2002). Ocean circulation and climate during the past 120,000 years. \emph{Nature}, 419, 207--214.
+\item Roquet, F., Madec, G., Brodeau, L., \& Nycander, J.\ (2015). Defining a simplified yet ``realistic'' equation of state for seawater. \emph{J.\ Phys.\ Oceanogr.}, 45, 2564--2579.
+\item Visbeck, M., Marshall, J., Haine, T., \& Spall, M.\ (1997). Specification of eddy transfer coefficients in coarse-resolution ocean circulation models. \emph{J.\ Phys.\ Oceanogr.}, 27, 381--402.
+\item Winton, M.\ (1997). The effect of cold climate upon North Atlantic Deep Water formation in a simple ocean--atmosphere model. \emph{J.\ Climate}, 10, 37--51.
+\end{itemize}
+\end{multicols}
+
+\end{document}
