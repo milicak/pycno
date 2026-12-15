@@ -18,7 +18,7 @@ There are two models:
 ## Installation
 
 ```bash
-pip install -e .          # needs numpy and matplotlib
+pip install -e .          # needs numpy, scipy and matplotlib
 ```
 
 ## Quick start: channel-basin model
