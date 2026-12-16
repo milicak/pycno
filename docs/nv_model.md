@@ -177,6 +177,24 @@ at 500–1500 m by about 2.7 K, and is followed by a full recovery with an overs
 threshold lies below 0.05 Sv per column. Subpolar sea ice makes no qualitative difference; the
 AABW cell changes by less than 0.03 Sv.
 
+**Heinrich collapse threshold along the wind transect** (`examples/nv_heinrich_threshold.py`,
+16 Dec 2026; starting from the ensemble's noise-free states at ΔT = −6.5 °C, equal compensated
+freshwater F into the subpolar and Nordic columns for 500 yr, no noise; output in
+`figures/heinrich_stage1`). The flux per column needed for a full collapse (AMOC < 1 Sv) rises
+with the wind stress, as Buizert & Schmittner (2015) proposed, but less with the Visbeck closure:
+
+| τ (N/m²) | 0.05 | 0.075 | 0.10 | 0.125 | 0.15 |
+|---|---|---|---|---|---|
+| constant K_gm = 800: F_crit (Sv per column) | 0.0131–0.0138 | 0.0225–0.0238 | 0.0262–0.0275 | 0.0312–0.0325 | 0.0400–0.0413 |
+| Visbeck: F_crit (Sv per column) | 0.0169–0.0175 | 0.0200–0.0213 | 0.0225–0.0238 | 0.0250–0.0262 | 0.0312–0.0325 |
+
+Over the threefold wind range the threshold rises 3.0-fold with constant K and 1.9-fold with
+Visbeck. At τ = 0.1 both runs start from the same state, yet the Visbeck threshold is lower, because
+K rises as the pycnocline shoals during the collapse. Every full collapse recovers after the pulse
+(no stable off state for 500-yr pulses), with an overshoot of 5–13 Sv and a recovery within
+190–320 yr (faster with Visbeck); the basin warms by 2.2–3.6 K at 500–1500 m. Just below the
+threshold one cell can shut down and leave the north in the rearranged state.
+
 **EOS reference and the oscillations.** With `eos_reference_depth` = 1000 or 2000 m
 no D-O events occur down to ΔT = −5 °C (larger thermal expansion of cold surface water).
 The D-O configuration therefore uses the surface reference and keeps AABW dense with
