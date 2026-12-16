@@ -55,7 +55,7 @@ def durations(res, spinup=3000):
     dur = {True: [], False: []}
     for a, b in zip(bounds[:-1], bounds[1:]):
         if a > 0 and b < st.size:
-            dur[bool(st[a])].append(t[b - 1] - t[a])
+            dur[bool(st[a])].append(t[b] - t[a])  # b is the first index of the next segment
     n_events = int(np.sum(np.diff(st.astype(int)) == 1))
     return st, n_events, dur, t[-1] - t[0]
 

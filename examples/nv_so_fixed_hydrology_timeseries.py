@@ -22,6 +22,7 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).parent))
+from nv_do_twocol_stats import mld_stadials  # noqa: E402
 from nv_so_fixed_hydrology import DT, K_FACTORS, SEED, TAU_FACTORS, name  # noqa: E402
 from nv_so_regime_map import K0, TAU0, stats  # noqa: E402
 
@@ -40,8 +41,9 @@ def plot(d, years, fname):
             r = np.load(f)
             t = (r["time"] - r["time"][0]) / 1000.0
             keep = t <= years / 1000.0
-            mld = np.convolve(r["mld"], np.ones(25) / 25, mode="same")
-            a.fill_between(t[keep], 0, 1, where=(mld <= 100)[keep], color="0.88", lw=0,
+            # same stadial definition as stats: edge-padded 25-yr mean, 100/300 m hysteresis
+            st = mld_stadials(np.convolve(np.pad(r["mld"], 12, mode="edge"), np.ones(25) / 25, mode="valid"))
+            a.fill_between(t[keep], 0, 1, where=st[keep], color="0.88", lw=0,
                            transform=a.get_xaxis_transform())
             a.plot(t[keep], r["amoc"][keep] / SV, color="k", lw=0.5, label="total AMOC")
             a.plot(t[keep], r["amoc_north"][keep] / SV, color="tab:blue", lw=0.5, label="Nordic cell")

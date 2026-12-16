@@ -71,7 +71,7 @@ def stats(r, spinup=3000, definition="mld"):
     dur = {True: [], False: []}
     for x, y in zip(b[:-1], b[1:]):
         if x > 0 and y < st.size:
-            dur[bool(st[x])].append(t[y - 1] - t[x])
+            dur[bool(st[x])].append(t[y] - t[x])  # y is the first index of the next segment
     mean = lambda v: np.mean(v) if len(v) else np.nan  # noqa: E731
     out = dict(frac=st.mean(), events=int(np.sum(np.diff(st.astype(int)) == 1)),
                stadial=mean(dur[True]), interstadial=mean(dur[False]),

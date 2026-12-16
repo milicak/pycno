@@ -165,7 +165,7 @@ def mean_periods(res, spinup_years=1000):
         dur = {0: [], 1: []}
         for a, b in zip(bounds[:-1], bounds[1:]):
             if a > 0 and b < len(x):  # complete periods only
-                dur[x[a]].append(t[b - 1] - t[a])
+                dur[x[a]].append(t[b] - t[a])  # b is the first index of the next segment
         out.append((np.mean(dur[1]) if dur[1] else np.nan, np.mean(dur[0]) if dur[0] else np.nan, len(dur[1])))
     return np.array(out)
 

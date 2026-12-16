@@ -36,7 +36,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).parent))
 from nv_do_sweep import noise_seed  # noqa: E402
-from nv_do_twocol_stats import mixed_layer_depth  # noqa: E402
+from nv_do_twocol_stats import mixed_layer_depth, mld_stadials  # noqa: E402
 from nv_so_fixed_hydrology import DT, EQUIL, SEED, SPINUP, TAU_FACTORS, YEARS, name  # noqa: E402
 from nv_so_regime_map import K0, TAU0, stats  # noqa: E402
 
@@ -146,11 +146,11 @@ if __name__ == "__main__":
             continue
         s, r, eq = stats(f), np.load(f), np.load(outdir / f"{vname(tf)}_eq.npz")
         c = stats(FH_DIR / f"{name(tf, 1.0)}.npz")
-        # K in stadial / interstadial years (25-yr running mean of the Nordic MLD, as in stats)
-        mld = np.convolve(r["mld"], np.ones(25) / 25, mode="same")
+        # K in stadial / interstadial years (same definition as stats: edge-padded 25-yr mean, 100/300 m)
+        st = mld_stadials(np.convolve(np.pad(r["mld"], 12, mode="edge"), np.ones(25) / 25, mode="valid"))
         Ky = np.interp(r["time"], r["K_time"], r["K"])
-        K_st = Ky[mld <= 100].mean() if (mld <= 100).any() else np.nan
-        K_is = Ky[mld >= 300].mean() if (mld >= 300).any() else np.nan
+        K_st = Ky[st].mean() if st.any() else np.nan
+        K_is = Ky[~st].mean() if (~st).any() else np.nan
         s.update(amoc=r["amoc"].mean() / SV, K=Ky.mean(), K_eq=eq["K"][-1])
         rows[tf] = (s, c)
         print(f"{TAU0 * tf:6.3f} | {float(eq['K_start']):7.0f} {eq['K'][-1]:6.0f} {eq['amoc'][-1] / SV:7.1f} "

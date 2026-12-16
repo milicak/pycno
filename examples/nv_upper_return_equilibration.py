@@ -38,7 +38,7 @@ SV = 1e6
 SPINUP = 8000.0
 COOLING = [-5.0, -5.5, -6.0]
 CLOSURES = {
-    "relax": dict(tau_relax_S_channel=1000 * YEAR),
+    "relax": dict(channel_box_upper_return=False, tau_relax_S_channel=1000 * YEAR),  # upper return is the default
     "upper": dict(channel_box_upper_return=True),
     "upper+relax": dict(channel_box_upper_return=True, tau_relax_S_channel=1000 * YEAR),
 }

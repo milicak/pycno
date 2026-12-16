@@ -39,7 +39,7 @@ def run_case(args):
     name, dT, outdir, years, eos_ref, brine = args
     t0 = time.time()
     m = ChannelBasinModel(params(dT, "roquet", EXCHANGES[name], salt_box=True, flux_surface=True, aabw_T=-1.8,
-                                 eos_ref=eos_ref, brine=brine))
+                                 eos_ref=eos_ref, brine=brine).copy(channel_box_upper_return=False))  # the free box
     spin = m.run(3000)
     m.switch_to_mixed_boundary_conditions()
     res = spin.concatenate(m.run(years))

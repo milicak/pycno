@@ -89,7 +89,7 @@ def plot(outdir):
     a0 = fig.add_subplot(gs[0, 0])
     eta = np.linspace(0, 1, 201)
     a0.plot(eta, np.full_like(eta, p.tau), color=COLORS["reference"], lw=1.6, label=r"uniform $\tau$")
-    a0.plot(eta, p.tau * sin2(eta) / np.trapezoid(sin2(eta), eta), color=COLORS["tau_sin2"], lw=1.6, label=r"$\tau(y)$, sin$^2$")
+    a0.plot(eta, p.tau * sin2(eta) / (getattr(np, "trapezoid", None) or np.trapz)(sin2(eta), eta), color=COLORS["tau_sin2"], lw=1.6, label=r"$\tau(y)$, sin$^2$")
     a0.plot(eta, mean_wind_stress(p.tau, sin2, eta * p.channel_length, p.channel_length), color=COLORS["tau_sin2"],
             lw=1.2, ls="--", label=r"mean from $y_o$ to $L_c$")
     a0.set_xlabel("$y/L_c$")
