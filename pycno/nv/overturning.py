@@ -57,6 +57,8 @@ from scipy.linalg import solve_banded
 
 from .column import Grid
 
+_trapezoid = getattr(np, "trapezoid", None) or np.trapz  # NumPy 2 name, NumPy 1 fallback
+
 
 def isopycnal_slope(
     grid: Grid,
@@ -107,7 +109,7 @@ def mean_wind_stress(tau: float, profile, y_outcrop: np.ndarray, length: float, 
     """
     eta = np.linspace(0.0, 1.0, n)
     shape = np.asarray(profile(eta), dtype=float) * np.ones(n)
-    shape = shape / np.trapezoid(shape, eta)
+    shape = shape / _trapezoid(shape, eta)
     tail = np.concatenate([np.cumsum(((shape[1:] + shape[:-1]) / 2 * np.diff(eta))[::-1])[::-1], [0.0]])
     eta_o = np.clip(y_outcrop / length, 0.0, 1.0)
     width = 1.0 - eta_o

@@ -27,7 +27,8 @@ S_REF = 35.0  #: reference salinity for virtual salt fluxes, psu
 
 
 #: Coefficients of the simplified equation of state of Roquet et al. (2015), as the
-#: defaults of the NEMO S-EOS (thermobaric terms mu1, mu2 left out).
+#: defaults of the NEMO S-EOS. The thermobaric terms mu1, mu2 act only with a nonzero
+#: ``eos_reference_depth``.
 ROQUET = dict(rho0=1026.0, a0=1.6550e-1, b0=7.6554e-1, lambda1=5.9520e-2, lambda2=7.4914e-4, nu=2.4341e-3,
               mu1=1.4970e-4, mu2=1.1090e-5)
 
@@ -303,6 +304,45 @@ class NVParameters:
     #: aabw_salinity_excess + aabw_brine_per_degree * max(-global_temperature_anomaly, 0).
     #: channel_salt_box only; the salt comes from the box, so salt is conserved.
     aabw_brine_per_degree: float = 0.0
+    #: Southern Ocean heat-anomaly reservoir (T/S mode; see docs/channel_heat_box_design.md).
+    #: Its temperature anomaly T_S' (K, volume V_S) obeys
+    #: V_S dT_S'/dt = f_s (H_N_ref - H_N) + (H_S - H_S_ref) - V_S T_S' / tau_south_heat,
+    #: with H_N the heat the basin gives to the northern sinking columns and H_S the heat it
+    #: gives to the channel (degC m^3/s). When the AMOC weakens, the share f_s of the missing
+    #: northward heat transport accumulates in the south (thermal bipolar seesaw, Stocker &
+    #: Johnsen 2003). The reference transports are those of the state at
+    #: :meth:`ChannelBasinModel.start_south_heat_reservoir`, which
+    #: switch_to_mixed_boundary_conditions calls, so T_S' stays 0 in a steady state.
+    #: T_S' acts on the ocean only through the compensation below and the feedbacks (a)-(d)
+    #: further down, which are all off by default. The recorded H_N and H_S are those of the
+    #: snapshot state.
+    southern_heat_reservoir: bool = False
+    seesaw_fraction: float = 0.5  #: f_s, share of the northward heat-transport anomaly drawn from the south
+    #: Take the seesaw heat f_s (H_N_ref - H_N) from the top basin cell, so ocean + reservoir
+    #: heat is conserved. False: T_S' is purely diagnostic and the ocean state is unchanged.
+    seesaw_compensate: bool = True
+    tau_south_heat: float = 1000 * YEAR  #: damping time of T_S', s (air-sea exchange and mixing)
+    #: V_S, m^3. ``None``: channel_width * channel_length * H (as the channel salt box).
+    south_reservoir_volume: float | None = None
+    #: Feedbacks of the southern anomaly T_S' on the ocean (0 = off; southern_heat_reservoir
+    #: only). They act on the anomaly, so a steady state with T_S' = 0 is unchanged.
+    #: (a) Antarctic sea ice: the AABW salinity excess (aabw_salinity_excess plus the brine term)
+    #: becomes max(excess - gamma T_S', 0), psu/K (channel_salt_box only; the salt still comes from
+    #: the box, so salt is conserved).
+    brine_per_south_degree: float = 0.0
+    #: (b) channel surface: the target b*(y) gains c g alpha_T T_S' 4 eta (1 - eta), eta = y/L_c
+    #: (zero at both channel ends), with alpha_T at the mean of the new-AABW and top-basin T, S;
+    #: dimensionless c (1 = the mid-channel surface warms as much as the reservoir).
+    #: channel_surface='flux' only.
+    channel_surface_per_south_degree: float = 0.0
+    #: (c) temperature of new AABW: T_channel_south + gamma T_S', not below the freezing point.
+    aabw_T_per_south_degree: float = 0.0
+    #: (d) Southern Ocean winds: tau * (1 + gamma T_S'), 1/K (positive: stronger westerlies over
+    #: the channel when the south is warm).
+    wind_per_south_degree: float = 0.0
+    #: Limits of the wind factor 1 + gamma T_S'. With gamma < 0 the loop "cold south -> stronger
+    #: winds -> stronger AMOC -> colder south" has no other bound and runs away.
+    wind_factor_bounds: tuple = (0.5, 1.5)
     #: Global surface temperature anomaly - *forcing*, degC. Added to both
     #: T_basin_surface and T_north_surface (negative = cooling), as the global
     #: cooling of Nadeau, Jansen & Gregorio (2025).

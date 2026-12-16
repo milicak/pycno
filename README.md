@@ -18,7 +18,7 @@ There are two models:
 ## Installation
 
 ```bash
-pip install -e .          # needs numpy, scipy and matplotlib
+pip install -e .          # needs numpy (>= 1.26), scipy and matplotlib
 ```
 
 ## Quick start: channel-basin model
@@ -47,7 +47,7 @@ plot_overview(res)
 
 ```python
 from pycno import BoxModel, ehlert_levermann_2014, southern_sinking_aabw, PulseHosing, SV
-from pycno.plotting import plot_overview
+from pycno.box.plotting import plot_overview
 
 # Original 4-box configuration, with one 2 Sv hosing pulse in years 501-549
 res = BoxModel(ehlert_levermann_2014()).run()

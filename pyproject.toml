@@ -8,7 +8,7 @@ version = "0.1.0"
 description = "Idealized channel-basin and pycnocline box models of the Atlantic overturning circulation"
 readme = "README.md"
 requires-python = ">=3.9"
-dependencies = ["numpy>=2.0", "scipy", "matplotlib"]
+dependencies = ["numpy>=1.26", "scipy", "matplotlib"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pandas"]

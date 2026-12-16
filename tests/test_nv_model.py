@@ -512,6 +512,112 @@ class TSMode(unittest.TestCase):
         volume = (q.basin_area + q.north_area + q.subpolar_area) * q.H
         self.assertAlmostEqual((m.total_salt - s0 - rate * 50 * YEAR) / volume, 0.0, places=9)
 
+    def test_south_heat_reservoir_diagnostic(self):
+        """Without compensation the reservoir leaves the ocean state bitwise unchanged."""
+        base = dict(tracers="ts", nz=40, subpolar_column=True, north_exchange=2 * SV)
+        a = ChannelBasinModel(NVParameters(**base))
+        b = ChannelBasinModel(NVParameters(**base, southern_heat_reservoir=True, seesaw_compensate=False,
+                                           seesaw_fraction=1.0))
+        b.start_south_heat_reservoir()
+        a.run(100)
+        r = b.run(100)
+        for c in a.columns:
+            for k in ("T", "S"):
+                np.testing.assert_array_equal(a.state[c][k], b.state[c][k])
+        self.assertNotEqual(b.T_south, 0.0)  # the initial state is not steady, so the transports change
+        self.assertEqual(r.T_south.shape, r.time.shape)
+        # the recorded transports are those of the snapshot state
+        F = b.forcing(b.t_years)
+        parts, psi_S = b.overturning(F, parts=True)
+        b.tendencies(sum(parts.values()), psi_S, F, parts)
+        self.assertEqual((r.H_N[-1], r.H_S[-1]), (b._H_N, b._H_S))
+        with self.assertRaises(ValueError):
+            ChannelBasinModel(NVParameters(southern_heat_reservoir=True))  # needs tracers='ts'
+
+    def test_south_heat_reservoir_reference(self):
+        """Started on a state, the first step sees exactly the reference transports: T_S' stays 0."""
+        m = ChannelBasinModel(NVParameters(tracers="ts", nz=40, southern_heat_reservoir=True, seesaw_fraction=1.0))
+        m.run(30)
+        H_ref = m.start_south_heat_reservoir()
+        m.step()
+        self.assertEqual(m.T_south, 0.0)
+        self.assertEqual((m._H_N, m._H_S), H_ref)
+
+    def test_south_heat_reservoir_conserves_heat(self):
+        """No channel flow, no T restoring: columns + reservoir heat is conserved with compensation."""
+        p = NVParameters(tracers="ts", nz=40, tau=0.0, K_gm=0.0, tau_restore_basin=math.inf,
+                         tau_restore_north=math.inf, tau_restore_S_basin=math.inf, tau_restore_S_north=math.inf,
+                         north_exchange=5 * SV, ocean_freezing_point=None, southern_heat_reservoir=True,
+                         seesaw_fraction=1.0, tau_south_heat=math.inf)
+        m = ChannelBasinModel(p)
+        m.start_south_heat_reservoir()
+        h0 = m.total_heat
+        m.run(100)
+        self.assertGreater(abs(m.T_south), 1e-3)  # the reservoir did take up heat
+        volume = (p.basin_area + p.north_area) * p.H
+        self.assertAlmostEqual((m.total_heat - h0) / volume, 0.0, places=10)
+
+    def test_south_feedbacks_act_on_anomaly(self):
+        """The feedbacks change nothing while T_S' = 0 and have the expected size for T_S' = 1 K."""
+        import copy
+
+        from pycno.nv.parameters import G, thermal_expansion
+
+        p = NVParameters(tracers="ts", nz=40, channel_salt_box=True, channel_surface="flux", aabw_brine_per_degree=0.2,
+                         global_temperature_anomaly=-2.0, southern_heat_reservoir=True, seesaw_fraction=1.0)
+        a = ChannelBasinModel(p)
+        a.run(30)
+        a.start_south_heat_reservoir()
+        b = copy.deepcopy(a)
+        b.p = b.p.copy(brine_per_south_degree=0.1, channel_surface_per_south_degree=1.0, aabw_T_per_south_degree=0.5,
+                       wind_per_south_degree=0.1)
+        t = a.t_years
+        F0, F1 = a.forcing(t), b.forcing(t)
+        for k in ("tau", "S_aabw", "T_channel_south", "b_channel_south"):
+            self.assertEqual(F0[k], F1[k])
+        a.step()
+        b.step()  # T_S' is 0 during this step, so the states stay identical
+        np.testing.assert_array_equal(a.state["basin"]["T"], b.state["basin"]["T"])
+        np.testing.assert_array_equal(a.b_channel, b.b_channel)
+        b.T_south = 1.0
+        F2 = b.forcing(t)
+        self.assertAlmostEqual(F2["tau"], 1.1 * F0["tau"])
+        self.assertAlmostEqual(F2["T_channel_south"], F0["T_channel_south"] + 0.5)
+        self.assertAlmostEqual(F2["S_aabw"], F0["S_aabw"] - 0.1)
+        T_mid = 0.5 * (F2["T_channel_south"] + b.state["basin"]["T"][0])
+        S_mid = 0.5 * (F2["S_aabw"] + b.state["basin"]["S"][0])
+        alpha = thermal_expansion(T_mid, S_mid, p.equation_of_state)
+        eta = b.channel_y / p.channel_length
+        b_off = b.channel_target({**F2, "T_south": 0.0})
+        np.testing.assert_allclose(b.channel_target(F2) - b_off, G * alpha * 4 * eta * (1 - eta), rtol=1e-12)
+        # (a) acts on the whole excess: with a fixed excess and no cooling brine, warming lowers it
+        c = copy.deepcopy(b)
+        c.p = c.p.copy(aabw_brine_per_degree=0.0, aabw_salinity_excess=0.3)
+        self.assertAlmostEqual(c.forcing(t)["S_aabw"], c.forcing(t)["S_channel_box"] + 0.2)
+        c.T_south = 10.0
+        self.assertAlmostEqual(c.forcing(t)["S_aabw"], c.forcing(t)["S_channel_box"])  # never negative
+        with self.assertRaises(ValueError):
+            ChannelBasinModel(NVParameters(tracers="ts", brine_per_south_degree=0.1))  # needs the reservoir
+        with self.assertRaises(ValueError):
+            ChannelBasinModel(NVParameters(tracers="ts", southern_heat_reservoir=True, brine_per_south_degree=0.1))
+
+    def test_south_brine_feedback_conserves_salt(self):
+        """With the brine feedback on, basin + north + box salt changes only by the surface fluxes."""
+        from pycno.nv.parameters import YEAR
+
+        m = ChannelBasinModel(NVParameters(tracers="ts", channel_salt_box=True, aabw_brine_per_degree=0.2,
+                                           global_temperature_anomaly=-3.0, southern_heat_reservoir=True,
+                                           seesaw_fraction=1.0, brine_per_south_degree=0.5, tau_south_heat=100 * YEAR))
+        m.run(50)
+        m.switch_to_mixed_boundary_conditions()  # starts the reservoir
+        p = m.p
+        s0 = m.total_salt
+        m.run(50)
+        self.assertGreater(abs(m.T_south), 1e-3)
+        rate = p.salt_flux_basin * p.basin_area + p.salt_flux_north * p.north_area + p.salt_flux_channel
+        volume = (p.basin_area + p.north_area) * p.H
+        self.assertAlmostEqual((m.total_salt - s0 - rate * 50 * YEAR) / volume, 0.0, places=9)
+
     def test_subpolar_off_unchanged(self):
         """Without the subpolar column the results have no subpolar fields."""
         r = ChannelBasinModel(NVParameters(tracers="ts", nz=40)).run(20)

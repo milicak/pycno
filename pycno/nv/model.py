@@ -67,7 +67,7 @@ from .overturning import (
     outcrop_transport,
     visbeck_diffusivity,
 )
-from .parameters import S_REF, YEAR, NVParameters, buoyancy_from_ts
+from .parameters import G, S_REF, YEAR, NVParameters, buoyancy_from_ts, thermal_expansion
 
 #: Forcing parameters evaluated every time step (all modes)
 FORCING_NAMES = (
@@ -130,6 +130,21 @@ class ChannelBasinModel:
         self._channel_restoring_flux = None
         self._channel_relax_flux = 0.0  # compensated box relaxation, psu m^3/s (set by tendencies)
         self._channel_relax_target = None  # set by switch_to_mixed_boundary_conditions
+        if p.southern_heat_reservoir and p.tracers != "ts":
+            raise ValueError("southern_heat_reservoir needs tracers='ts'")
+        feedbacks = ("brine_per_south_degree", "channel_surface_per_south_degree", "aabw_T_per_south_degree",
+                     "wind_per_south_degree")
+        if any(getattr(p, f) for f in feedbacks) and not p.southern_heat_reservoir:
+            raise ValueError("the southern feedbacks need southern_heat_reservoir=True")
+        if p.brine_per_south_degree and not p.channel_salt_box:
+            raise ValueError("brine_per_south_degree needs channel_salt_box=True")
+        if p.channel_surface_per_south_degree and p.channel_surface != "flux":
+            raise ValueError("channel_surface_per_south_degree needs channel_surface='flux'")
+        #: southern heat-anomaly reservoir T_S', K (southern_heat_reservoir); None when off
+        self.T_south = 0.0 if p.southern_heat_reservoir else None
+        self._heat_ref = None  # (H_N, H_S) reference transports, set by start_south_heat_reservoir
+        self._H_N = self._H_S = 0.0  # heat given by the basin to the northern columns / the channel, degC m^3/s
+        self._seesaw_flux = 0.0  # f_s (H_N_ref - H_N) of the last step, degC m^3/s
 
         # Initial state: exponential basin profiles between the AABW and the
         # surface values; well-mixed northern column.
@@ -218,15 +233,33 @@ class ChannelBasinModel:
         F["T_basin_surface"] += F["global_temperature_anomaly"]
         F["T_north_surface"] += F["global_temperature_anomaly"]
         F["T_subpolar_surface"] += F["global_temperature_anomaly"]
+        T_south = getattr(self, "T_south", None)  # absent in models pickled before the reservoir existed
+        dTs = T_south if T_south is not None else 0.0  # southern anomaly seen by the feedbacks
+        if dTs and p.wind_per_south_degree:
+            # (d) Southern Ocean winds follow the southern anomaly
+            lo, hi = p.wind_factor_bounds
+            F["tau"] = F["tau"] * min(max(1.0 + p.wind_per_south_degree * dTs, lo), hi)
         if p.tracers == "ts":
+            if dTs and p.aabw_T_per_south_degree:
+                # (c) temperature of new AABW, not below the freezing point
+                T = F["T_channel_south"] + p.aabw_T_per_south_degree * dTs
+                F["T_channel_south"] = T if p.ocean_freezing_point is None else max(T, p.ocean_freezing_point)
             # salinity of new AABW: fixed, or from the channel salt box
             if p.channel_salt_box:
                 F["S_channel_box"] = F["S_channel_south"] if self.S_channel is None else self.S_channel
                 brine = p.aabw_brine_per_degree * max(-F["global_temperature_anomaly"], 0.0)
-                F["S_aabw"] = F["S_channel_box"] + F["aabw_salinity_excess"] + brine
+                if dTs and p.brine_per_south_degree:
+                    # (a) a warmer Southern Ocean has less sea ice, so less brine: the whole AABW
+                    # salinity excess changes, and it never becomes negative
+                    excess = F["aabw_salinity_excess"] + brine - p.brine_per_south_degree * dTs
+                    F["S_aabw"] = F["S_channel_box"] + max(excess, 0.0)
+                else:
+                    F["S_aabw"] = F["S_channel_box"] + F["aabw_salinity_excess"] + brine
             else:
                 F["S_aabw"] = F["S_channel_south"]
             F["b_channel_south"] = float(self.buoyancy_ts(F["T_channel_south"], F["S_aabw"]))
+        if T_south is not None:
+            F["T_south"] = T_south
         if p.b_channel_north is not None:
             F["b_channel_north"] = evaluate(p.b_channel_north, t_years)
         elif p.tracers == "buoyancy":
@@ -284,8 +317,25 @@ class ChannelBasinModel:
         return math.exp(-p.sea_ice_coefficient * cold**4)
 
     def channel_target(self, F: dict) -> np.ndarray:
-        """Linear channel surface buoyancy b*(y) at the channel cell centres."""
-        return F["b_channel_south"] + (F["b_channel_north"] - F["b_channel_south"]) * self.channel_y / self.p.channel_length
+        """Channel surface buoyancy target b*(y) at the channel cell centres.
+
+        Linear from b_channel_south to b_channel_north; with ``channel_surface_per_south_degree``
+        c the southern anomaly adds c g alpha_T T_S' w(y) (feedback (b)), with w = 4 eta (1 - eta),
+        eta = y/L_c: largest at mid-channel and zero at both ends, so the fixed end values
+        (new AABW in the south, the basin surface in the north) stay continuous. alpha_T is that
+        of the model's EOS at the mean of the new-AABW and top-basin T and S.
+        """
+        p = self.p
+        # keep this operation order: it fixes the rounding of all runs with the flux surface
+        b = F["b_channel_south"] + (F["b_channel_north"] - F["b_channel_south"]) * self.channel_y / p.channel_length
+        c, dTs = p.channel_surface_per_south_degree, F.get("T_south", 0.0)
+        if c and dTs:
+            T_mid = 0.5 * (F["T_channel_south"] + float(self.state["basin"]["T"][0]))
+            S_mid = 0.5 * (F["S_aabw"] + float(self.state["basin"]["S"][0]))
+            alpha = thermal_expansion(T_mid, S_mid, p.equation_of_state, reference_depth=p.eos_reference_depth)
+            eta = self.channel_y / p.channel_length
+            b = b + c * G * alpha * dTs * 4.0 * eta * (1.0 - eta)
+        return b
 
     def channel_surface_profile(self, F: dict):
         """``(y, b_s)`` used for the outcrop positions, made non-decreasing; ``None`` if prescribed.
@@ -376,6 +426,18 @@ class ChannelBasinModel:
             if name == "S":
                 # salt carried from the channel into the basin (same upwind form as above)
                 self._channel_salt_to_basin = float(np.sum(np.where(u_south > 0.0, u_south * c_in_south, u_south * cB)))
+            if name == "T" and p.southern_heat_reservoir:
+                # heat the basin gives to the channel and to the northern sinking columns (same
+                # upwind forms as above, plus the basin-column exchanges), degC m^3/s
+                self._H_S = -float(np.sum(np.where(u_south > 0.0, u_south * c_in_south, u_south * cB)))
+                H_N = 0.0
+                for c in psi_parts:
+                    u_in, cC = links[c][2], self.state[c][name]
+                    H_N += float(np.sum(np.where(u_in > 0.0, u_in * cB, u_in * cC)))
+                for a, b, q in exchanges:
+                    if a == "basin":
+                        H_N += float(np.sum(q * (cB - self.state[b][name])))
+                self._H_N = H_N
             for a, b, q in exchanges:
                 ca, cb = self.state[a][name], self.state[b][name]
                 tend[a][name] += q * (cb - ca) / (area[a] * dz)
@@ -400,6 +462,13 @@ class ChannelBasinModel:
                 self._channel_relax_flux = (self.channel_box_volume * (self._channel_relax_target - self.S_channel)
                                             / p.tau_relax_S_channel)
                 tend["basin"]["S"][0] -= self._channel_relax_flux / p.basin_area / dz
+            # thermal bipolar seesaw: the southern reservoir gains f_s (H_N_ref - H_N), taken
+            # from the top basin cell when compensated
+            self._seesaw_flux = 0.0
+            if p.southern_heat_reservoir and getattr(self, "_heat_ref", None) is not None:
+                self._seesaw_flux = p.seesaw_fraction * (self._heat_ref[0] - self._H_N)
+                if p.seesaw_compensate:
+                    tend["basin"]["T"][0] -= self._seesaw_flux / p.basin_area / dz
         return tend
 
     def _check_cfl(self, W_basin, u_south, links):
@@ -456,6 +525,8 @@ class ChannelBasinModel:
                 _, c["T"], c["S"] = convective_adjustment_ts(c["T"], c["S"], self.buoyancy_ts)
         if self.S_channel is not None:
             self._step_channel_salt(F)
+        if p.southern_heat_reservoir and getattr(self, "_heat_ref", None) is not None:
+            self._step_south_heat()
         if self.b_channel is not None:
             # channel surface buoyancy, advected by the residual flow of this step
             transport = outcrop_transport(self.grid, b_basin_old, psi_S, self.b_channel)
@@ -478,6 +549,51 @@ class ChannelBasinModel:
             S = (S + p.dt / tau * target) / (1.0 + p.dt / tau)
             self._channel_restoring_flux = V * (target - S) / tau
         self.S_channel = float(S)
+
+    @property
+    def south_reservoir_volume(self) -> float:
+        """Volume V_S of the southern heat reservoir, m^3."""
+        p = self.p
+        return p.south_reservoir_volume if p.south_reservoir_volume is not None else p.channel_width * p.channel_length * p.H
+
+    def _step_south_heat(self):
+        """V_S dT_S'/dt = f_s (H_N_ref - H_N) + (H_S - H_S_ref) - V_S T_S'/tau (damping implicit)."""
+        p = self.p
+        source = self._seesaw_flux + (self._H_S - self._heat_ref[1])
+        self.T_south = float((self.T_south + p.dt * source / self.south_reservoir_volume)
+                             / (1.0 + p.dt / p.tau_south_heat))
+
+    def start_south_heat_reservoir(self, T_south: float = 0.0, reference: tuple | None = None) -> tuple:
+        """Start the southern heat reservoir from the current state (southern_heat_reservoir=True).
+
+        By default the reference transports (H_N, H_S) become those of the current state, so
+        T_S' is driven only by later anomalies. In a noisy run the mean transports differ from
+        those of the noise-free state (stadials lower H_N), which gives T_S' a constant offset
+        of about f_s mean(H_N_ref - H_N) tau / V_S; pass ``reference = (H_N, H_S)``, e.g. the
+        means of a diagnostic run, to measure anomalies from the noisy climate instead.
+        Called by switch_to_mixed_boundary_conditions; call it directly for a model pickled
+        before the reservoir existed. Returns the references.
+        """
+        if not self.p.southern_heat_reservoir:
+            raise ValueError("set southern_heat_reservoir=True first")
+        self.T_south = float(T_south)  # before the forcing, which the feedbacks read
+        self._seesaw_flux = 0.0
+        F = self.forcing(self.t_years)
+        parts, psi_S = self.overturning(F, parts=True)
+        self._heat_ref = None
+        self.tendencies(sum(parts.values()), psi_S, F, parts)  # sets _H_N and _H_S for this state
+        self._heat_ref = (self._H_N, self._H_S) if reference is None else (float(reference[0]), float(reference[1]))
+        return self._heat_ref
+
+    @property
+    def total_heat(self) -> float:
+        """Heat content of the columns (+ the southern reservoir), degC m^3 (T/S mode)."""
+        dz, p = self.grid.dz, self.p
+        area = {"basin": p.basin_area, "north": p.north_area, "subpolar": p.subpolar_area}
+        total = sum(area[c] * self.state[c]["T"].sum() for c in self.columns) * dz
+        if getattr(self, "T_south", None) is not None:
+            total += self.south_reservoir_volume * self.T_south
+        return float(total)
 
     @property
     def total_salt(self) -> float:
@@ -505,6 +621,11 @@ class ChannelBasinModel:
             if i % out_every == 0:
                 F = self.forcing(self.t_years)
                 psi_parts, psi_S = self.overturning(F, parts=True)
+                if getattr(self, "T_south", None) is not None:
+                    # heat transports of this state (the values of the last step belong to the
+                    # state before it); every quantity set here is recomputed by the next step
+                    self.tendencies(sum(psi_parts.values()), psi_S, F, psi_parts)
+                    F["H_N"], F["H_S"] = self._H_N, self._H_S
                 rec.append(self, sum(psi_parts.values()), psi_S, F, psi_parts.get("subpolar"))
         return rec.finish()
 
@@ -553,6 +674,8 @@ class ChannelBasinModel:
             tau_restore_S_basin=math.inf,
             tau_restore_S_north=math.inf,
         )
+        if self.p.southern_heat_reservoir:
+            self.start_south_heat_reservoir()
         return flux
 
 
