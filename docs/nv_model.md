@@ -165,6 +165,18 @@ of 0.011–0.017 psu/kyr). With both, a 10-kyr noise sweep (`examples/nv_do_swee
 0.86, 0.98 at ΔT = −4, −4.5, −5, −5.5, −6 °C (at −5 °C: stadials ~150, interstadials
 ~580 years).
 
+**Heinrich-type collapse needs both northern columns hosed** (`examples/nv_heinrich_step1.py`,
+16 Dec 2026; ΔT = −6.5 °C, reference τ and K, no noise, compensated 500-yr pulses; output in
+`figures/heinrich_step1`). Hosing only the subpolar column (0.05–0.3 Sv) shuts the subpolar
+cell but strengthens the Nordic cell (3.4 → 5.3 Sv), so the AMOC falls only to about 4 Sv;
+afterwards the north stays in a rearranged state (subpolar 0.5, Nordic 5.3 Sv) for at least
+2400 yr. Hosing only the Nordic column does the reverse (subpolar 3.7 → 5.8 Sv, Nordic stays
+off). Split hosing (0.05 + 0.05 Sv or more) collapses the AMOC to 0.1–0.2 Sv, warms the basin
+at 500–1500 m by about 2.7 K, and is followed by a full recovery with an overshoot (AMOC about
+15 Sv at the restart) within about 500 yr. All tested amplitudes give the same outcome, so the
+threshold lies below 0.05 Sv per column. Subpolar sea ice makes no qualitative difference; the
+AABW cell changes by less than 0.03 Sv.
+
 **EOS reference and the oscillations.** With `eos_reference_depth` = 1000 or 2000 m
 no D-O events occur down to ΔT = −5 °C (larger thermal expansion of cold surface water).
 The D-O configuration therefore uses the surface reference and keeps AABW dense with
@@ -395,13 +407,26 @@ more interstadial time and longer interstadials (seed 0, 20 kyr):
 | 0.125 | 800 | 0.06 | 0.04 | 464 |
 | 0.150 | 800 | 0.56 | 0.01 | 1510 |
 | 0.100 | 400 | 0.93 | 0.01 | 1357 |
-| 0.100 | 566 | 0.62 | 0.04 | 482 |
-| 0.100 | 1131 | 0.41 | 0.80 | 56 |
+| 0.100 | 568 | 0.62 | 0.04 | 482 |
+| 0.100 | 1128 | 0.41 | 0.80 | 56 |
 | 0.100 | 1600 | 0.50 | 0.89 | 45 |
 | 0.150 | 400 | 0.99 | 0.01 | 2180 |
 
 The flux differences behind the artefact are only 0.01–0.03 Sv of freshwater per
 northern column. Seeds 1 and 2 at four map points agree with seed 0 to ±0.04.
+
+These are single realisations (seed 0, 20 kyr), with durations counted one year short by the
+original analysis. **Ensemble (16 Dec 2026):** `examples/nv_so_ensemble.py` repeats the full map and
+the Visbeck transect with 10 noise realisations × 50 kyr per point (`docs/ensemble_plan.md`;
+statistics pooled over realisations, 95 % intervals over realisations). It confirms every result
+here: wind transect stadial fraction 0.90 → 0.01, interstadials 52 → 1770 yr; reference point
+0.46 [0.45–0.47] (Visbeck 0.52 [0.51–0.52]); interstadial lengthening over the threefold wind
+range 33.9× [31.3–37.1] with constant K and 10.0× [9.5–10.4] with Visbeck, a reduction by 3.4
+[3.1–3.7]. In 4 of 300 runs (τ = 0.05, K_gm = 1128 and 1600) the subpolar cell collapses for good
+(the rearranged northern state of the Heinrich step-1 experiments); the analysis uses only the
+years before the collapse. The single-seed reference value 0.41 differs from 0.46 because the
+8000-yr re-equilibration shifts the slice of the noise series (indexed by absolute time). Paper
+figures and captions: `examples/nv_paper_figures.py`, `docs/paper_figures.md`.
 
 The full 5 × 5 fixed-hydrology map (`nv_so_fixed_hydrology.py --full`, plotted by
 `examples/nv_so_fixed_hydrology_map.py`) is monotonic everywhere: the stadial fraction
@@ -420,6 +445,22 @@ The equilibrated K rises with τ (512, 651, 800, 916, 977 m²/s for τ = 0.05 �
 the stadial fraction falls from 0.86 to 0.03 (constant K: 0.91 to 0.01). The interstadials
 lengthen from 64 to 633 yr (constant K: 48 to 1510 yr), and the AABW cell stays at 5–7 Sv.
 The compensation is partial, and K differs by only ~2% between stadials and interstadials.
+
+**Southern heat reservoir (thermal bipolar seesaw)** (`southern_heat_reservoir=True`, T/S
+mode): a heat-anomaly reservoir T_S′ of volume V_S (default W_c L_c H) with
+V_S dT_S′/dt = f_s (H_N_ref − H_N) + (H_S − H_S_ref) − V_S T_S′/τ_h, where H_N is the heat the
+basin gives to the northern sinking columns and H_S the heat it gives to the channel.
+`seesaw_fraction` f_s (0.5), `tau_south_heat` τ_h (1000 yr), `seesaw_compensate` (True: the
+seesaw heat comes from the top basin cell, so heat is conserved). The references are set by
+`start_south_heat_reservoir()` (called by `switch_to_mixed_boundary_conditions`), or passed
+as `reference=(H_N, H_S)`, e.g. the means of a noisy run. T_S′ acts on the ocean only through
+the compensation and through four optional feedbacks (all off by default): less AABW brine
+(`brine_per_south_degree`), a lighter channel surface (`channel_surface_per_south_degree`, profile
+4η(1−η), zero at both channel ends), warmer new AABW (`aabw_T_per_south_degree`) and stronger
+winds (`wind_per_south_degree`, factor bounded by `wind_factor_bounds`). The null test and the
+feedback runs: `examples/nv_seesaw.py`.
+Results carry `T_south`, `H_N`, `H_S`. Design and first results:
+`docs/channel_heat_box_design.md`.
 
 **Basin–north exchange.** `north_exchange` (m³/s) is a two-way exchange
 between each northern level and the same basin level, with no net overturning;

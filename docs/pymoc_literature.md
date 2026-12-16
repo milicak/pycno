@@ -6,8 +6,8 @@ works citing Jansen & Nadeau (2019) and 27 citing Nadeau & Jansen (2020); entrie
 below are deduplicated, and peer-review comments/replies are left out.
 
 "Use" means the paper runs the multi-column model. This is **confirmed** only where the
-abstract or a code release says so; **probable** entries are by the PyMOC authors and use
-a multi-column/toy model of the same kind, but the full text has not been checked.
+abstract or a code release says so. Only Kong & Jansen (2022) is a confirmed user; the
+related papers of the PyMOC authors are listed separately.
 
 ## The PyMOC papers
 
@@ -22,15 +22,18 @@ a multi-column/toy model of the same kind, but the full text has not been checke
 |---|---|
 | Kong & Jansen (2022). Time-dependent response of the overturning circulation and pycnocline depth to Southern Ocean surface wind stress changes. *J. Phys. Oceanogr.*, 52(4). doi:10.1175/JPO-D-21-0214.1 | Abstract: "a multi-column model (PyMOC)"; code release is a PyMOC fork (Zenodo record 5519641, `hlkong/pymoc`) |
 
-## Probable users (PyMOC authors, multi-column/toy models; full text not checked)
+## Related work by the PyMOC authors (not PyMOC users)
 
-| Paper |
-|---|
-| Chang, C.-Y., & Jansen, M. F. (2022). The time-dependent response of a two-basin ocean to a sudden surface temperature change. *J. Climate*. doi:10.1175/JCLI-D-21-0821.1 |
-| Chang, C.-Y., & Jansen, M. F. (2025). Response of the Atlantic Meridional Overturning Circulation to a sudden surface warming and amplification of the hydrological cycle. *J. Climate*. doi:10.1175/JCLI-D-24-0563.1 |
-| Nadeau, L.-P., Jansen, M. F., & Grégorio, S. (2025). A simple model for global temperature control on Dansgaard–Oeschger oscillations. *J. Climate*. doi:10.1175/JCLI-D-24-0298.1 — **directly relevant to D-O work** |
-| Tessier, J., Nadeau, L.-P., & Jansen, M. F. (2026). A zonally averaged model of the meridional overturning circulation. *J. Phys. Oceanogr.* doi:10.1175/JPO-D-25-0197.1 |
-| Grégorio, S., Lauderdale, J. M., Nadeau, L.-P., & Ferrari, R. (2026). Ocean carbon sequestration during glacial climates due to combined Antarctic sea ice expansion and ocean circulation change. *Science Advances*. doi:10.1126/sciadv.ady6777 |
+Earlier versions of this file listed these as "probable users". Checked on 16 Dec 2026 against
+their abstracts or descriptions, none of them runs PyMOC; they use other models of the same group.
+
+| Paper | Model used | Basis |
+|---|---|---|
+| Chang, C.-Y., & Jansen, M. F. (2022). The time-dependent response of a two-basin ocean to a sudden surface temperature change. *J. Climate*, 35(14), 4535–4549. doi:10.1175/JCLI-D-21-0821.1 | two-basin ocean–sea-ice GCM | abstract ([NSF PAR](https://par.nsf.gov/biblio/10335124)) |
+| Chang, C.-Y., & Jansen, M. F. (2025). Response of the Atlantic Meridional Overturning Circulation to a sudden surface warming and amplification of the hydrological cycle. *J. Climate*. doi:10.1175/JCLI-D-24-0563.1 | MITgcm | [MITgcm news item](https://mitgcm.org/2025/07/21/probing-possible-tipping-points/) |
+| Nadeau, L.-P., Jansen, M. F., & Grégorio, S. (2025). A simple model for global temperature control on Dansgaard–Oeschger oscillations. *J. Climate*, 38(13), 3169–3184. doi:10.1175/JCLI-D-24-0298.1 — **directly relevant to D-O work** | three-box model (Octave; ported in `examples/simple_do_model.py`) and an idealized GCM | abstract |
+| Tessier, J., Nadeau, L.-P., & Jansen, M. F. (2026). A zonally averaged model of the meridional overturning circulation. *J. Phys. Oceanogr.* doi:10.1175/JPO-D-25-0197.1 | new zonally averaged (2-D) model | title and an external audit; abstract not found, **not verified** |
+| Grégorio, S., Lauderdale, J. M., Nadeau, L.-P., & Ferrari, R. (2026). Ocean carbon sequestration during glacial climates due to combined Antarctic sea ice expansion and ocean circulation change. *Science Advances*. doi:10.1126/sciadv.ady6777 | ocean GCM with carbon cycle and sea ice | [MIT news](https://news.mit.edu/2026/qa-how-ocean-carbon-sequestration-changes-under-different-glacial-conditions-1116); **not verified from the paper** |
 
 ## Other citing works (cite the theory/model; use not established)
 

@@ -27,8 +27,11 @@ mixed boundary conditions). In each experiment only the Southern Ocean parameter
 changed, and the diagnosed surface salt fluxes of the baseline are kept. We showed above
 that this is necessary: with each case's own spin-up, a stronger restored AMOC gives a larger
 northern freshwater input, which creates an artificial two-sided wind control. Each case
-is re-equilibrated for 8000 years without noise and is then run for 20\,kyr with red noise
-on the Nordic surface temperature. We compare three ways in which the channel eddy
+is re-equilibrated for 8000 years without noise and is then run for 50\,kyr with red noise
+on the Nordic surface temperature, in 10 independent noise realisations. Statistics are pooled
+over the realisations (stadial fraction weighted by years, durations averaged over all complete
+stadials or interstadials) with 95\,\% bootstrap intervals over realisations; the intervals are
+below 0.02 for the stadial fraction and a few per cent for the durations unless stated. We compare three ways in which the channel eddy
 diffusivity can respond to a three-fold change in wind stress
 ($\tau = 0.05$--$0.15$\,N\,m$^{-2}$): (i) a constant $K_{gm} = 800$\,m$^2$\,s$^{-1}$, as in
 coarse models with a fixed GM coefficient and in the experiments of Buizert \& Schmittner
@@ -44,51 +47,53 @@ Visbeck and constant-$K$ transects share their reference point.
 \paragraph{Visbeck eddies strengthen with the wind.}
 In the cold D-O configuration the equilibrated Visbeck diffusivity nearly doubles across
 the wind range, from 512 to 977\,m$^2$\,s$^{-1}$, i.e.\ $K \propto \tau^{0.59}$
-(Table~\ref{tab:comp}). This contrasts with the warm control with a prescribed channel
+(Table~\ref{tab:comp}; averaged over the noisy runs 528 to 980\,m$^2$\,s$^{-1}$, $\beta = 0.56$). This contrasts with the warm control with a prescribed channel
 surface, where Visbeck $K$ changed by only $\pm 3$\,\%, because there the steeper isopycnals
 were nearly offset by a weaker stratification. The D-O configuration differs in several
 ways (a prognostic channel surface buoyancy, a nonlinear equation of state, a cold climate
 with a salt-conserving channel), and we did not separate which of them allows the stronger
 response. During the D-O cycles $K$ itself hardly changes: it differs by only about 2\,\%
-between stadials and interstadials (843 and 819\,m$^2$\,s$^{-1}$ at $\tau_0$). The eddy
+between stadials and interstadials (843 and 819\,m$^2$\,s$^{-1}$ at $\tau_0$ in one realisation). The eddy
 closure therefore acts by setting the mean state, not as a feedback within a cycle.
 Consistently, each Visbeck case behaves like the constant-$K$ map at its own equilibrated
-$K$ (at $\tau = 0.05$ the map gives a stadial fraction of 0.79--0.87 between $K = 400$ and
-568\,m$^2$\,s$^{-1}$, against 0.86 with Visbeck; at $\tau = 0.15$ it gives 0.01--0.11, against
-0.03).
+$K$ (at $\tau = 0.05$ the map gives a stadial fraction of 0.78--0.86 between $K = 400$ and
+568\,m$^2$\,s$^{-1}$, against 0.85 with Visbeck; at $\tau = 0.15$ it gives 0.01--0.12 between
+$K = 800$ and 1128\,m$^2$\,s$^{-1}$, against 0.03).
 
 \begin{table}[H]
 \centering\small
 \caption{Response to a three-fold increase in wind stress ($\tau = 0.05 \rightarrow
 0.15$\,N\,m$^{-2}$) for different eddy responses, with fixed hydrology at
-$\Delta T = -6.5\,^\circ$C (seed 0, 20\,kyr per case). $\beta$: exponent of
+$\Delta T = -6.5\,^\circ$C (10 realisations $\times$ 50\,kyr per case, pooled). $\beta$: exponent of
 $K \propto \tau^{\beta}$. Interstadial ratio: mean interstadial length at $\tau = 0.15$
-divided by that at $\tau = 0.05$. Rows 3 and 4 are points of the constant-$K$ map.}
+divided by that at $\tau = 0.05$ (constant $K$: 33.9 [31.3--37.1]; Visbeck: 10.0 [9.5--10.4]).
+Rows 3 and 4 are points of the constant-$K$ map; the Visbeck $K$ is the noise-free value.}
 \label{tab:comp}
 \setlength{\tabcolsep}{4pt}
 \begin{tabular}{lcccccc}
 \toprule
 eddy response & $K$ (m$^2$\,s$^{-1}$) & $\beta$ & stadial fraction & interstadial (yr) & ratio & AABW cell (Sv) \\
 \midrule
-constant $K_{gm}$ & 800 & 0 & 0.91 $\rightarrow$ 0.01 & 48 $\rightarrow$ 1510 & 31 & 10.4 $\rightarrow$ 2.7 \\
-Visbeck ($l = 162.7$\,km) & 512 $\rightarrow$ 977 & 0.59 & 0.86 $\rightarrow$ 0.03 & 64 $\rightarrow$ 633 & 10 & 5.6 $\rightarrow$ 5.0 \\
-$K \propto \tau$ & 400 $\rightarrow$ 1131 & 0.95 & 0.79 $\rightarrow$ 0.11 & 77 $\rightarrow$ 191 & 2.5 & 3.2 $\rightarrow$ 7.7 \\
-map diagonal & 400 $\rightarrow$ 1600 & 1.26 & 0.79 $\rightarrow$ 0.76 & 77 $\rightarrow$ 52 & 0.7 & 3.2 $\rightarrow$ 16.9 \\
+constant $K_{gm}$ & 800 & 0 & 0.90 $\rightarrow$ 0.01 & 52 $\rightarrow$ 1770 & 34 & 10.4 $\rightarrow$ 2.7 \\
+Visbeck ($l = 162.7$\,km) & 512 $\rightarrow$ 977 & 0.59 & 0.85 $\rightarrow$ 0.03 & 68 $\rightarrow$ 676 & 10 & 5.6 $\rightarrow$ 5.0 \\
+$K \propto \tau$ & 400 $\rightarrow$ 1128 & 0.95 & 0.78 $\rightarrow$ 0.12 & 87 $\rightarrow$ 199 & 2.3 & 3.2 $\rightarrow$ 7.7 \\
+map diagonal & 400 $\rightarrow$ 1600 & 1.26 & 0.78 $\rightarrow$ 0.76 & 87 $\rightarrow$ 55 & 0.6 & 3.2 $\rightarrow$ 16.9 \\
 \bottomrule
 \end{tabular}
 \end{table}
 
 \paragraph{Eddy compensation weakens the wind control.}
 With a constant $K_{gm}$ the wind controls the D-O regime strongly. The system goes from
-mostly stadial (stadial fraction 0.91) to almost always interstadial (0.01), and the mean
-interstadial lengthens 31-fold, from 48 to 1510 years. This is the Buizert \& Schmittner
+mostly stadial (stadial fraction 0.90) to almost always interstadial (0.01), and the mean
+interstadial lengthens 34-fold [31--37], from 52 to 1770 years. This is the Buizert \& Schmittner
 (2015) mechanism: a stronger wind deepens the upper cell and stabilises the interstadial
 state. With Visbeck eddies the same wind change still takes the system from stadial to
-interstadial (0.86 to 0.03), but the interstadials lengthen only 10-fold (64 to 633 years).
+interstadial (0.85 to 0.03), but the interstadials lengthen only 10-fold [9.5--10.4] (68 to
+676 years): eddy compensation reduces the wind leverage by a factor 3.4 [3.1--3.7].
 The difference is largest at intermediate winds: at $\tau = 0.125$\,N\,m$^{-2}$ the mean
-interstadial is 154 years with Visbeck against 464 years with constant $K$, and the
-system switches frequently (108 events in 20\,kyr, stadial fraction 0.15) instead of
-staying mostly interstadial (0.04). The noise-free AMOC increases by 2.4\,Sv with
+interstadial is 163 years with Visbeck against 451 years with constant $K$, and the
+system switches frequently (254 events per 50\,kyr, stadial fraction 0.17) instead of
+staying mostly interstadial (0.05). The noise-free AMOC increases by 2.4\,Sv with
 Visbeck (6.3 to 8.7\,Sv) against 5.2\,Sv with constant $K$ (5.3 to 10.5\,Sv). In the
 $(\tau, K)$ map the Visbeck path lies between the constant-$K$ transect and the
 $K \propto \tau$ line (Fig.~\ref{fig:map}). It therefore still crosses the narrow band of
@@ -96,16 +101,18 @@ frequent switching, but at a shallower angle.
 
 \paragraph{The wind control is not cancelled even by full compensation.}
 Along $K \propto \tau$ ($\beta \approx 1$), where the eddy transport scales with the Ekman
-transport, the stadial fraction still falls from 0.79 to 0.11 and the interstadials still
-lengthen 2.5-fold. A stronger wind with proportionally stronger eddies therefore still
+transport, the stadial fraction still falls from 0.78 to 0.12 and the interstadials still
+lengthen 2.3-fold. A stronger wind with proportionally stronger eddies therefore still
 favours the interstadial state. Only for $\beta \approx 1.3$ (the diagonal of the map) is the
 wind effect cancelled. Along $K \propto \tau$ the noise-free Nordic cell is almost the same
 (3.4--3.5\,Sv), while the abyssal cell strengthens (3.2 to 7.7\,Sv) and the deep basin
 cools (from $-1.19$ to $-1.53\,^\circ$C). The difference lies almost entirely in the
-stadials, which shorten from 295 to 23 years, and during stadials the Nordic cell keeps more
-of its strength (0.5, 1.1 and 2.1\,Sv). A diagnosis of the noise-free profiles excludes a
+stadials, which shorten from 310 to 26 years, and during stadials the Nordic cell keeps more
+of its strength (0.5, 1.1 and 2.1\,Sv in one realisation). A diagnosis of the noise-free profiles excludes a
 saltier upper basin as the cause: the upper basin is fresher where stadials are rarer, and
-its salinity contrast with the Nordic surface is the same (0.36\,psu) at all three points.
+its salinity contrast with the Nordic surface is the same at all three points (0.30--0.31\,psu
+for the upper 500\,m; upper basin 35.63, 35.34 and 35.17\,psu against Nordic surface 35.33,
+35.03 and 34.86\,psu).
 The remaining candidates, a denser abyss and a weaker competition from the subpolar
 sinking column, cannot be separated with the present runs.
 
@@ -113,13 +120,14 @@ sinking column, cannot be separated with the present runs.
 The abyssal (AABW) cell reacts most strongly to the eddy closure. With constant $K_{gm}$
 it weakens from 10.4 to 2.7\,Sv as the wind increases, because the wind-driven upper cell
 expands at the expense of the eddy-driven lower cell. With Visbeck it stays between 5.0 and
-6.7\,Sv over the whole wind range. When the eddies are allowed to adjust, the abyssal
+6.8\,Sv over the whole wind range. When the eddies are allowed to adjust, the abyssal
 overturning thus becomes nearly insensitive to the wind stress, while the upper cell and
 the D-O regime remain wind-sensitive.
 
 \paragraph{Weaker air--sea coupling.}
 Repeating the Visbeck transect with a six times longer restoring time of the channel surface
-buoyancy ($\tau_s = 720$ instead of 120\,days, same $l$) removes the wind control of the AMOC
+buoyancy ($\tau_s = 720$ instead of 120\,days, same $l$; one realisation of 20\,kyr per point,
+not part of the ensemble) removes the wind control of the AMOC
 almost completely. $K$ still grows with the wind (576 to 1127\,m$^2$\,s$^{-1}$,
 $\beta \approx 0.6$), but the outcrops now also move, and the noise-free AMOC changes by only
 0.1\,Sv (5.1--5.8\,Sv, not monotonic) over the three-fold wind change. The D-O statistics no
@@ -132,18 +140,20 @@ strength, but for the D-O statistics it partly reflects the distance from the sw
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.8\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology_map.png}
+\includegraphics[width=\textwidth]{paper/fig2_regime_map.png}
 \caption{D-O statistics in the $(\tau, K_{gm})$ plane with fixed hydrology at
-$\Delta T = -6.5\,^\circ$C (seed 0, 20\,kyr per point). Red: equilibrated Visbeck $K(\tau)$
-from the noise-free re-equilibration. Orange dashed: full compensation, $K \propto \tau$
-through the reference point. Stadial and interstadial lengths use a logarithmic colour scale.}
+$\Delta T = -6.5\,^\circ$C (10 realisations $\times$ 50\,kyr per point, pooled). Red: the Visbeck
+transect at its mean $K$. Dashed: constant $\tau/K_{gm}$ through the reference point.
+Stadial and interstadial lengths use a logarithmic colour scale. Asterisk: 95\,\% interval
+wider than 30\,\% of the mean; dagger: 2 of 10 runs entered the subpolar-collapsed state
+(only the years before it are used).}
 \label{fig:map}
 \end{figure}
 
 \paragraph{Summary.}
 The Southern Ocean wind controls the D-O regime in the direction proposed by Buizert \&
 Schmittner (2015), but its strength depends on how the eddies respond. A constant eddy
-coefficient overstates the control about three-fold for the interstadial length and twice
+coefficient overstates the control 3.4-fold for the interstadial length and twice
 for the AMOC, and gives a strongly wind-dependent abyssal cell. A slope-dependent closure
 keeps the abyssal cell nearly constant and weakens, but does not remove, the wind control
 of the interstadial state. The wind control persists even when the eddy diffusivity grows in

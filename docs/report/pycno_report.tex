@@ -1389,7 +1389,7 @@ own 8000-year restored spin-up and then 20\,kyr under mixed boundary conditions
 (\texttt{examples/nv\_so\_regime\_map.py}). The reference point reproduces the baseline
 (stadial fraction 0.46, stadials of 86 and interstadials of 104 years). The map
 (Fig.~\ref{fig:so_map}) seemed to show a two-sided control. The system was mostly
-interstadial only along a diagonal band ($\tau = 0.125$--0.15, $K_{gm} = 800$--1131). It
+interstadial only along a diagonal band ($\tau = 0.125$--0.15, $K_{gm} = 800$--1128). It
 was almost permanently stadial both at strong wind and weak eddies (stadial fraction
 0.89--0.99, Nordic cell about 0.2\,Sv, no abyssal cell, total AMOC 11--14\,Sv carried by
 the subpolar cell) and at weak wind and strong eddies (stadial fraction 0.96, abyssal cell
@@ -1442,15 +1442,20 @@ $\tau$ & $K_{gm}$ & stadial & stadial & interst. & stadial & stadial & interst. 
 0.150 & 800 & 0.56 & 360 & 271 & 0.01 & 24 & 1510 & 10.4\\
 \midrule
 0.100 & 400 & 0.93 & 1103 & 84 & 0.01 & 24 & 1357 & 10.8\\
-0.100 & 566 & 0.62 & 192 & 122 & 0.04 & 22 & 482 & 8.8\\
-0.100 & 1131 & 0.41 & 45 & 65 & 0.80 & 225 & 56 & 5.2\\
+0.100 & 568 & 0.62 & 192 & 122 & 0.04 & 22 & 482 & 8.8\\
+0.100 & 1128 & 0.41 & 45 & 65 & 0.80 & 225 & 56 & 5.2\\
 0.100 & 1600 & 0.50 & 54 & 54 & 0.89 & 370 & 45 & 4.4\\
 \midrule
 0.150 & 400 & 0.99 & 5856 & 75 & 0.01 & 16 & 2180 & 15.8\\
 \bottomrule
 \end{tabular}
-\caption{Test 0 (seed 0, 20\,kyr). AMOC is the mean total AMOC of the noisy run. With fixed
-hydrology the box salinity changes by at most 0.03\,psu.}
+\caption{Test 0 (seed 0, 20\,kyr; one realisation by design, since both protocols must use
+the same noise). AMOC is the mean total AMOC of the noisy run. With fixed hydrology the box
+salinity changes by at most 0.03\,psu. Durations are from the original analysis, which counted
+every segment one year short. Ensemble values (10 realisations $\times$ 50\,kyr) of the fixed-hydrology
+column are in Fig.~\ref{fig:so_fixed_map} and Table~\ref{tab:so_visbeck}; note that the 8000-yr
+re-equilibration shifts the slice of the (absolute-time) noise series, so ``seed 0'' here and in the
+map protocol are different realisations.}
 \label{tab:so_fixed}
 \end{table}
 
@@ -1463,9 +1468,14 @@ stadial fraction falls from 0.91 to 0.01 between $\tau = 0.05$ and 0.15, and ris
 the map was therefore an artefact of the larger diagnosed northern freshwater input, not
 of the Southern Ocean dynamics. Freshwater differences of only 0.01--0.03\,Sv were enough
 to reverse the response, so the D-O regime is very sensitive to the northern hydrology.
+The 10-realisation ensemble (50\,kyr each) confirms the fixed-hydrology result: stadial fraction
+0.90 [0.89--0.90] $\rightarrow$ 0.01 along the wind transect and 0.01 $\rightarrow$ 0.88 [0.88--0.89]
+along the eddy transect, with interstadials from 52 to 1770\,yr and from 1630 to 46\,yr.
 
 This is the direction proposed by Buizert \& Schmittner (2015): stronger westerlies (here
-also weaker eddy compensation) stabilize the vigorous AMOC and lengthen interstadials. In
+also weaker eddy compensation) stabilize the vigorous AMOC and lengthen interstadials. (Their
+hypothesis also, and primarily, involves Southern Ocean warming with reduced Antarctic sea ice,
+i.e.\ buoyancy forcing; only the wind and eddy part is tested here.) In
 our model the Southern Ocean sets the interstadial length over more than an order of
 magnitude at fixed $\Delta T$ and fixed hydrology. All further Southern Ocean experiments
 should keep the hydrology fixed.
@@ -1486,30 +1496,33 @@ cell (13--20\,Sv). Frequent switching (stadial fraction 0.2--0.6, up to 123 even
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology_map.png}
+\includegraphics[width=\textwidth]{paper/fig2_regime_map.png}
 \caption{Southern Ocean regime map at $\Delta T = -6.5\,^\circ$C with the baseline salt
-fluxes kept fixed (seed 0, 20\,kyr per point after 8000 noise-free years). Stadial and
-interstadial lengths are on a logarithmic colour scale. Red line: equilibrated $K$ of
-the Visbeck closure along the wind transect (Table~\ref{tab:so_visbeck}).}
+fluxes kept fixed (10 realisations $\times$ 50\,kyr per point after 8000 noise-free years,
+pooled; \texttt{examples/nv\_so\_ensemble.py}). Stadial and interstadial lengths are on a
+logarithmic colour scale. Red line: mean $K$ of the Visbeck closure along the wind transect
+(Table~\ref{tab:so_visbeck}). Asterisk: 95\,\% interval wider than 30\,\% of the mean; dagger:
+2 of 10 runs entered the subpolar-collapsed state (only the years before it are used).}
 \label{fig:so_fixed_map}
 \end{figure}
 
 \paragraph{One controlling quantity?} Plotted against the noise-free Nordic cell (or the
 total AMOC) of each point, the stadial fractions nearly fall on one curve
 (Fig.~\ref{fig:so_collapse}): the system is mostly stadial when the noise-free Nordic
-cell is below about 3\,Sv, and mostly interstadial above about 4\,Sv. Wind and eddies
+cell is below about 2.7\,Sv, and mostly interstadial above about 3.6\,Sv. Wind and eddies
 therefore act mainly through the strength of the upper cell they set. The exceptions are
 the points with both weak wind and weak eddies, which are more stadial than their Nordic
-cell alone would suggest (stadial fraction 0.79 at 3.4\,Sv and 0.25 at 4.2\,Sv). There the
+cell alone would suggest (stadial fraction 0.78 at 3.4\,Sv and 0.18 at 4.2\,Sv). There the
 abyssal cell is weak and the deep basin warm; this secondary effect was not analysed
 further.
 
 \begin{figure}[H]
 \centering
-\includegraphics[width=0.95\textwidth]{so_fixed_hydrology/fig_so_fixed_hydrology_collapse.png}
-\caption{Stadial fraction of the 25 fixed-hydrology points against the noise-free Nordic
-cell (left) and total AMOC (right) at the end of the re-equilibration. Colour: wind
-stress; marker size: $K_{gm}$.}
+\includegraphics[width=0.95\textwidth]{paper/fig3_collapse.png}
+\caption{Stadial fraction of the 25 fixed-hydrology points (circles; colour: wind stress,
+size: $K_{gm}$) and the 5 Visbeck points (diamonds) against (a) $(\tau/\tau_0)/(K_{gm}/K_0)$
+and (b) the noise-free Nordic cell at the end of the re-equilibration; ensemble values with
+95\,\% intervals (smaller than the markers).}
 \label{fig:so_collapse}
 \end{figure}
 
@@ -1525,30 +1538,32 @@ stays at $K = 800.0$\,m$^2$\,s$^{-1}$ with no drift over the 8000 noise-free yea
 The equilibrated $K$ rises with the wind, roughly as $\tau^{0.6}$
 (Table~\ref{tab:so_visbeck}, red line in Fig.~\ref{fig:so_fixed_map}). The eddies thus
 partly compensate the wind: the abyssal cell stays at 5--7\,Sv instead of falling from
-10 to 3\,Sv, and the interstadials lengthen tenfold instead of thirtyfold. The
-compensation is not complete, and the system still goes from mostly stadial (0.86) to
+10 to 3\,Sv, and the interstadials lengthen 10.0-fold [9.5--10.4] instead of 33.9-fold
+[31.3--37.1] (a reduction by 3.4 [3.1--3.7]; 10 realisations $\times$ 50\,kyr). The
+compensation is not complete, and the system still goes from mostly stadial (0.85) to
 almost always interstadial (0.03). Because the Visbeck path crosses the switching band at
-a shallower angle, $\tau = 0.125$\,N\,m$^{-2}$ now switches frequently (108 events,
-stadial fraction 0.15). $K$ itself changes by only about 2\% between stadials and
+a shallower angle, $\tau = 0.125$\,N\,m$^{-2}$ now switches frequently (254 events per
+50\,kyr, stadial fraction 0.17). $K$ itself changes by only about 2\% between stadials and
 interstadials, so each Visbeck point behaves like the constant-$K$ map at its own
 equilibrated $K$.
 
 \begin{table}[H]
 \centering
 \caption{Fixed-hydrology wind transect with the Visbeck closure ($l_{cal} = 162.7$\,km)
-and with constant $K_{gm} = 800$\,m$^2$\,s$^{-1}$ ($\Delta T = -6.5\,^\circ$C, seed 0,
-20\,kyr). $K$ is the noise-free equilibrated Visbeck diffusivity.}
+and with constant $K_{gm} = 800$\,m$^2$\,s$^{-1}$ ($\Delta T = -6.5\,^\circ$C, 10 realisations
+$\times$ 50\,kyr, pooled). $K$ is the noise-free equilibrated Visbeck diffusivity (mean of the
+noisy runs: 528, 683, 833, 927, 980\,m$^2$\,s$^{-1}$).}
 \label{tab:so_visbeck}
 \begin{tabular}{ccccccc}
 \toprule
 $\tau$ (N\,m$^{-2}$) & $K$ (m$^2$\,s$^{-1}$) & \multicolumn{2}{c}{stadial fraction} & \multicolumn{2}{c}{interstadial (yr)} & AABW (Sv) \\
  & Visbeck & Visbeck & $K = 800$ & Visbeck & $K = 800$ & Visbeck / $K = 800$ \\
 \midrule
-0.050 & 512 & 0.86 & 0.91 & 64 & 48 & 5.6 / 10.4 \\
-0.075 & 651 & 0.75 & 0.83 & 78 & 58 & 6.3 / 8.5 \\
-0.100 & 800 & 0.47 & 0.41 & 89 & 103 & 6.7 / 6.1 \\
-0.125 & 916 & 0.15 & 0.04 & 154 & 464 & 6.2 / 4.0 \\
-0.150 & 977 & 0.03 & 0.01 & 633 & 1510 & 5.0 / 2.7 \\
+0.050 & 512 & 0.85 & 0.90 & 68 & 52 & 5.6 / 10.4 \\
+0.075 & 651 & 0.71 & 0.79 & 82 & 66 & 6.2 / 8.5 \\
+0.100 & 800 & 0.52 & 0.46 & 91 & 99 & 6.8 / 6.1 \\
+0.125 & 916 & 0.17 & 0.05 & 163 & 451 & 6.2 / 4.0 \\
+0.150 & 977 & 0.03 & 0.01 & 676 & 1770 & 5.0 / 2.7 \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -1643,7 +1658,7 @@ found in the original code are in \texttt{docs/model\_description.md}.
   \emph{J. Phys. Oceanogr.}, 27, 381--402.
 \item[] Nadeau, L.-P., Jansen, M. F., \& Gr\'egorio, S. (2025). A simple model for global
   temperature control on Dansgaard--Oeschger oscillations. \emph{J. Climate}, 38,
-  3169--3181.
+  3169--3184.
 \item[] Roquet, F., Madec, G., Brodeau, L., \& Nycander, J. (2015). Defining a simplified
   yet ``realistic'' equation of state for seawater. \emph{J. Phys. Oceanogr.}, 45,
   2564--2579.
@@ -1654,6 +1669,10 @@ found in the original code are in \texttt{docs/model\_description.md}.
 \item[] Jansen, M. F., \& Nadeau, L.-P. (2016). The effect of Southern Ocean surface
   buoyancy loss on the deep-ocean circulation and stratification. \emph{J. Phys.
   Oceanogr.}, 46, 3455--3470.
+\item[] Jansen, M. F., \& Nadeau, L.-P. (2019). A toy model for the response of the residual
+  overturning circulation to surface warming. \emph{J. Phys. Oceanogr.}, 49, 1249--1268.
+\item[] Nadeau, L.-P., \& Jansen, M. F. (2020). Overturning circulation pathways in a two-basin
+  ocean model. \emph{J. Phys. Oceanogr.}, 50, 2105--2122.
 \item[] Marshall, J., \& Radko, T. (2003). Residual-mean solutions for the Antarctic
   Circumpolar Current and its associated overturning circulation. \emph{J. Phys.
   Oceanogr.}, 33, 2341--2354.
